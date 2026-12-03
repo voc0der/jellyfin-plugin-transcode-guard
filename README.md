@@ -5,24 +5,26 @@
 # Jellyfin Transcode Guard Plugin
 
 <p align="center">
-  <img src="https://img.shields.io/badge/since-01%2F23%2F2026-blue" alt="Since badge" />
+  <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard">
+    <img src="https://img.shields.io/badge/since-01%2F23%2F2026-2563EB?style=flat-square&logo=github&logoColor=white" alt="Since" />
+  </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/latest">
-    <img src="https://img.shields.io/github/v/release/voc0der/jellyfin-plugin-transcode-guard?label=stable%20release" alt="Stable release version" />
+    <img src="https://img.shields.io/github/v/release/voc0der/jellyfin-plugin-transcode-guard?label=&style=flat-square&logo=github" alt="Release" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/blob/main/manifest.json">
-    <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvoc0der%2Fjellyfin-plugin-transcode-guard%2Fmain%2Fmanifest.json&search=%22targetAbi%22%3A%5Cs*%22(%5Cd%2B%5C.%5Cd%2B)&replace=%241%2B&label=Jellyfin%20version&color=AA5CC3" alt="Minimum Jellyfin version" />
+    <img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvoc0der%2Fjellyfin-plugin-transcode-guard%2Fmain%2Fmanifest.json&search=%22targetAbi%22%3A%5Cs*%22(%5Cd%2B%5C.%5Cd%2B)&replace=%241%2B&label=jellyfin&color=AA5CC3&style=flat-square&logo=jellyfin" alt="Jellyfin Version" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/tree/main/tests">
-    <img src="https://img.shields.io/badge/coverage-87%25-green" alt="Code coverage percentage" />
+    <img src="https://img.shields.io/badge/coverage-87%25-green?style=flat-square&logo=dotnet" alt="Coverage" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/actions/workflows/codeql.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/voc0der/jellyfin-plugin-transcode-guard/codeql.yml?branch=main&label=codeql" alt="CodeQL status" />
+    <img src="https://img.shields.io/github/actions/workflow/status/voc0der/jellyfin-plugin-transcode-guard/codeql.yml?branch=main&label=codeql&style=flat-square&logo=githubactions" alt="CodeQL" />
   </a>
   <a href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/issues">
-    <img src="https://img.shields.io/github/issues/voc0der/jellyfin-plugin-transcode-guard?color=DAA520" alt="Open issues" />
+    <img src="https://img.shields.io/github/issues/voc0der/jellyfin-plugin-transcode-guard?color=DAA520&style=flat-square&logo=github" alt="Issues" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/voc0der/jellyfin-plugin-transcode-guard?color=97CA00" alt="License" />
+    <img src="https://img.shields.io/github/license/voc0der/jellyfin-plugin-transcode-guard?label=&color=97CA00&style=flat-square&logo=opensourceinitiative" alt="License" />
   </a>
 </p>
 
