@@ -1,68 +1,28 @@
 name: Lint
 
+# The checks every plugin in voc0der/jellyfin-plugins shares: the workflows keep their
+# promises to each other, the plugin GUID is one GUID everywhere and nobody else's, the C#
+# builds, is formatted and passes its tests, and the page scripts parse.
+# https://github.com/voc0der/jellyfin-plugins/blob/main/plugin-ci/README.md
+
 on:
   pull_request:
     branches: [ main ]
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Plugin identity is consistent
-      # configPage.html hardcodes the GUID for its ApiClient calls, so it can drift
-      # from Plugin.cs silently: the plugin loads fine and only the settings page
-      # breaks, with a 404 and a spinner that never resolves. 1.0.1.43 shipped
-      # exactly that. Derive the GUID from Plugin.cs and require the page and the
-      # manifest to agree with it.
-      run: |
-        set -euo pipefail
-
-        guid=$(grep -oP 'Guid\.Parse\("\K[0-9a-f-]{36}' Plugin.cs)
-        echo "Plugin.cs GUID: $guid"
-
-        page=$(grep -oP 'pluginId:\s*"\K[0-9a-f-]{36}' Configuration/configPage.html)
-        if [ "$page" != "$guid" ]; then
-          echo "::error file=Configuration/configPage.html::pluginId $page does not match Plugin.cs $guid" >&2
-          exit 1
-        fi
-
-        if ! jq -e --arg guid "$guid" 'map(select(.guid == $guid)) | length == 1' manifest.json > /dev/null; then
-          echo "::error file=manifest.json::no single entry for $guid" >&2
-          exit 1
-        fi
-
-        env_guid=$(grep -oP 'PLUGIN_GUID:\s*\K[0-9a-f-]{36}' .github/workflows/release.yml)
-        if [ "$env_guid" != "$guid" ]; then
-          echo "::error file=.github/workflows/release.yml::PLUGIN_GUID $env_guid does not match Plugin.cs $guid" >&2
-          exit 1
-        fi
-
-        echo "Plugin.cs, configPage.html, manifest.json and release.yml all agree."
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 11.0.x
-
-    - name: Restore dependencies
-      run: dotnet restore tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj
-
-    - name: Run unit tests
-      run: dotnet test tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj --configuration Release --no-restore
-
-    - name: Check whitespace formatting
-      run: dotnet format whitespace --verify-no-changes --verbosity minimal
-
-    - name: Check C# style formatting
-      run: dotnet format style --verify-no-changes --severity warn --verbosity minimal
-
-    - name: Check test whitespace formatting
-      run: dotnet format tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj whitespace --verify-no-changes --verbosity minimal
-
-    - name: Check test C# style formatting
-      run: dotnet format tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj style --verify-no-changes --severity warn --verbosity minimal
+    uses: voc0der/jellyfin-plugins/.github/workflows/plugin-lint.yml@main
+    with:
+      guid-files: |
+        Plugin.cs
+        Configuration/configPage.html
+      format-projects: tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj
+      test-projects: tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj
+      page-scripts: |
+        Browser/TranscodeGuardBrowser.js
+        Configuration/configPage.html

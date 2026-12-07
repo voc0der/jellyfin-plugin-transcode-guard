@@ -46,3 +46,4 @@ tests/config-page/test-results/
 tests/config-page/playwright-report/
 tests/config-page/.auth/
 tests/config-page/.build/
+artifacts/
