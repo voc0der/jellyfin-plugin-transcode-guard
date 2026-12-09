@@ -47,6 +47,11 @@ and audio codec, subtitle codec, profile, level, resolution, bit depth,
 framerate, ref frames, anamorphic and interlaced video, audio channels and
 sample rate, video range, and direct play errors.
 
+The bitrate reasons — container bitrate over the limit, video bitrate and audio
+bitrate — are in the list but off by default. Jellyfin reports them when a user
+picks a lower quality in the client, which still forces a full video re-encode.
+Select them if you want those transcodes nagged, counted and limited too.
+
 | Setting | Does | Default |
 | --- | --- | --- |
 | Nag Title / Nag Message | What the popup says | "Transcoding Detected", then generic "use a client that direct plays" text |
@@ -207,8 +212,9 @@ If the file is missing or the client cannot receive a remote play command, the g
 uses the blocked message.
 
 **What it never refuses.** Only what the login nag counts. Direct play, direct
-stream, bitrate-only transcodes, audio-only streams, excluded users, filtered
-clients, and Live TV when it's excluded all pass through. A user over the limit
+stream, bitrate-only transcodes (unless you selected the bitrate reasons),
+audio-only streams, excluded users, filtered clients, and Live TV when it's
+excluded all pass through. A user over the limit
 can still watch anything their client plays properly — the limit removes the
 option to make the server do the work, not the ability to watch.
 
