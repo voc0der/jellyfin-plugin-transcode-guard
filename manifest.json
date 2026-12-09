@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.58",
+        "changelog": "## What's Changed\n\n- test(config-page): cover the opt-in bitrate reasons (e59961f)\n- feat(config): add bitrate transcode reasons, off by default (fd6f1a6)\n- chore(deps): pin dependencies (#109) (98886d4)\n- refactor(ci): use the shared plugin workflows from jellyfin-plugins (#108) (867e3b0)\n- chore(deps): update renovatebot/github-action action to v48 (ba8a329)\n- chore(deps): update dotnet monorepo to v11 (e51e475)\n- chore(deps): update all non-major dependencies (2a6fa3d)\n- docs(readme): shorten badge labels so the badges fit on one line (177fd75)\n- docs(readme): restyle badges as flat-square with logos (3c6b49f)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/v1.0.1.57...1.0.1.58\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.58/Transcode_Guard_1.0.1.58.zip",
+        "checksum": "f28aeb23f5ebd3336440105ebbe9ecdb",
+        "timestamp": "2026-12-09T21:36:04Z"
+      },
+      {
         "version": "1.0.1.57",
         "changelog": "## What's Changed\n\n- feat(preroll): play a selected clip when the transcode limit blocks playback (0166b79)\n- chore(deps): update github/codeql-action action to v4.39.5 (#102) (d0cc6f9)\n- chore(deps): update renovatebot/github-action action to v46.3.15 (#101) (0b2658b)\n- chore(deps): update github/codeql-action action to v4.39.4 (#100) (e5e3e03)\n- chore(deps): update all non-major dependencies (#98) (448eea8)\n- chore(deps): update dependency microsoft.net.test.sdk to 18.12.0 (#97) (9903645)\n- chore(deps): update dependency microsoft.net.test.sdk to 18.11.1 (#96) (4ff7fce)\n- chore(deps): update all non-major dependencies to 10.0.15 (#95) (c3273d4)\n- chore(deps): update all non-major dependencies (#94) (02f8244)\n- docs(prerolls): say which clients ask for pre-rolls, and when (8d587c8)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/v1.0.1.56...v1.0.1.57\n",
         "targetAbi": "12.0.0.0",
