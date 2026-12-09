@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
     ALL_REASONS,
     COMPOSITE_SETTINGS,
+    DEFAULT_REASONS,
     EXCLUSION_DIALOGS,
     FIELDS,
     TYPED_FOR_B,
@@ -340,9 +341,12 @@ test.describe('buttons', () => {
         await expect.poll(() => checkedCount(boxes)).toBe(ALL_REASONS.length);
         await settings(page).locator('#btnReasonClearAll').click();
         await expect.poll(() => checkedCount(boxes)).toBe(0);
-        // The shipped defaults are every reason.
+        // The shipped defaults are every reason but the bitrate ones, which are opt-in.
         await settings(page).locator('#btnReasonResetDefaults').click();
-        await expect.poll(() => checkedCount(boxes)).toBe(ALL_REASONS.length);
+        await expect.poll(() => checkedCount(boxes)).toBe(DEFAULT_REASONS.length);
+        for (const reason of ALL_REASONS) {
+            await expect(reasonBox(page, reason), reason).toBeChecked({ checked: DEFAULT_REASONS.includes(reason) });
+        }
 
         const text = overrideText(page, 'AudioCodecNotSupported');
         await expect(text).toBeHidden();

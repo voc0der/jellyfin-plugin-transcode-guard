@@ -3,7 +3,8 @@
 // Every setting differs between them, so a field that loads but never saves (or saves but never
 // loads) cannot pass by coincidence: each boolean flips, each number moves, each text changes.
 
-export const ALL_REASONS = [
+// The reasons the page ticks for a fresh install and on Reset Defaults.
+export const DEFAULT_REASONS = [
     'ContainerNotSupported',
     'VideoCodecNotSupported',
     'AudioCodecNotSupported',
@@ -22,6 +23,14 @@ export const ALL_REASONS = [
     'SecondaryAudioNotSupported',
     'VideoRangeTypeNotSupported',
     'DirectPlayError'
+];
+
+// Every reason the page lists: the defaults, then the bitrate reasons, which are opt-in.
+export const ALL_REASONS = [
+    ...DEFAULT_REASONS,
+    'ContainerBitrateExceedsLimit',
+    'VideoBitrateNotSupported',
+    'AudioBitrateNotSupported'
 ];
 
 // Every feature is switched on in A so that each of its fields is on screen to be checked and
@@ -144,7 +153,7 @@ export function configB(users) {
         BrowserNagMessage: 'Harness B browser message.',
         BrowserNagAutoCloseSeconds: 90,
         // Saved in the page's own reason order, not the order they were ticked in.
-        AlertTranscodeReasons: ['SubtitleCodecNotSupported', 'VideoRangeTypeNotSupported', 'DirectPlayError'],
+        AlertTranscodeReasons: ['SubtitleCodecNotSupported', 'VideoRangeTypeNotSupported', 'DirectPlayError', 'VideoBitrateNotSupported'],
         ReasonMessageOverrides: [
             { ReasonName: 'DirectPlayError', Message: 'Harness B override for direct play errors.' }
         ],
