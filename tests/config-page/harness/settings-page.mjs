@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { ALL_REASONS } from './fixtures.mjs';
 import { JellyfinApi, PLUGIN_ID } from './jellyfin.mjs';
 
 const PAGE_ROUTE = '#/configurationpage?name=Transcode%20Guard';
@@ -63,7 +64,7 @@ export async function waitUntilLoaded(page, config, { userCount = 3 } = {}) {
     const loaded = (async () => {
         await expect(settings(page)).toBeVisible({ timeout: 30_000 });
         await expect(field(page, 'txtNagMessage')).toHaveValue(config.NagMessage, { timeout: 30_000 });
-        await expect(settings(page).locator('#transcodeReasonList input[data-reason-name]')).toHaveCount(18);
+        await expect(settings(page).locator('#transcodeReasonList input[data-reason-name]')).toHaveCount(ALL_REASONS.length);
         await expect(settings(page).locator('#concurrentTranscodeUserLimitList input[data-user-id]')).toHaveCount(userCount);
     })();
 
