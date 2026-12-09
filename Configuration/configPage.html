@@ -842,7 +842,10 @@
                     { name: 'AudioSampleRateNotSupported', label: 'Audio Sample Rate Not Supported', description: 'The sample rate exceeds client support.' },
                     { name: 'SecondaryAudioNotSupported', label: 'Secondary Audio Not Supported', description: 'Secondary audio tracks require transcoding.' },
                     { name: 'VideoRangeTypeNotSupported', label: 'Video Range Type Not Supported', description: 'Dynamic range (for example HDR/SDR) is unsupported.' },
-                    { name: 'DirectPlayError', label: 'Direct Play Error', description: 'Jellyfin reported a direct play failure and fell back to transcode.' }
+                    { name: 'DirectPlayError', label: 'Direct Play Error', description: 'Jellyfin reported a direct play failure and fell back to transcode.' },
+                    { name: 'ContainerBitrateExceedsLimit', label: 'Container Bitrate Exceeds Limit', description: 'The file\'s total bitrate is over the client\'s limit, usually because the user picked a lower quality. Forces a full video re-encode. Off by default.' },
+                    { name: 'VideoBitrateNotSupported', label: 'Video Bitrate Not Supported', description: 'The video bitrate is over what the client allows. Off by default.' },
+                    { name: 'AudioBitrateNotSupported', label: 'Audio Bitrate Not Supported', description: 'The audio bitrate is over what the client allows. Off by default.' }
                 ],
 
                 defaultReasonNames: [
