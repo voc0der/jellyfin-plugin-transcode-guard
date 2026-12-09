@@ -19,6 +19,24 @@ public class TranscodeGuardRulesTests
         Assert.False(mask.HasFlag(TranscodeReason.AudioIsExternal));
     }
 
+    [Theory]
+    [InlineData(TranscodeReason.ContainerBitrateExceedsLimit)]
+    [InlineData(TranscodeReason.VideoBitrateNotSupported)]
+    [InlineData(TranscodeReason.AudioBitrateNotSupported)]
+    public void MatchesConfiguredNagReasons_BitrateReasonsAreOptIn(TranscodeReason bitrateReason)
+    {
+        Assert.False(TranscodeGuardRules.MatchesConfiguredNagReasons(bitrateReason, new PluginConfiguration()));
+
+        var optedIn = new PluginConfiguration
+        {
+            AlertTranscodeReasons = PluginConfiguration.GetDefaultAlertTranscodeReasons()
+                .Append(bitrateReason.ToString())
+                .ToArray()
+        };
+
+        Assert.True(TranscodeGuardRules.MatchesConfiguredNagReasons(bitrateReason, optedIn));
+    }
+
     [Fact]
     public void BuildConfiguredNagReasonMask_IgnoresEmptyAndUnknownReasons()
     {
