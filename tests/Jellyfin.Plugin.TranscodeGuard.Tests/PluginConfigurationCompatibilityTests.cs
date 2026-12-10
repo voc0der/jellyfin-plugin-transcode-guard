@@ -17,6 +17,12 @@ public class PluginConfigurationCompatibilityTests
     }
 
     [Fact]
+    public void BitrateOverridesOnlyWhenAloneIsOptIn()
+    {
+        Assert.False(new PluginConfiguration().BitrateOverridesOnlyWhenAlone);
+    }
+
+    [Fact]
     public void StickyMessageSettingsRoundTripThroughXml()
     {
         var serializer = new XmlSerializer(typeof(PluginConfiguration));

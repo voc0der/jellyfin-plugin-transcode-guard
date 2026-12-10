@@ -10,6 +10,13 @@ namespace Jellyfin.Plugin.TranscodeGuard;
 
 internal static class TranscodeGuardRules
 {
+    /// <summary>
+    /// The reasons Jellyfin gives when a stream is over a bitrate limit rather than unplayable.
+    /// </summary>
+    internal const TranscodeReason BitrateReasons = TranscodeReason.ContainerBitrateExceedsLimit
+        | TranscodeReason.VideoBitrateNotSupported
+        | TranscodeReason.AudioBitrateNotSupported;
+
     internal static TranscodeReason BuildConfiguredNagReasonMask(string[]? configuredReasonNames)
     {
         var selectedReasonNames = configuredReasonNames ?? PluginConfiguration.GetDefaultAlertTranscodeReasons();

@@ -200,6 +200,13 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public ReasonMessageOverride[] ReasonMessageOverrides { get; set; } = Array.Empty<ReasonMessageOverride>();
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a bitrate reason's override message is used only when
+    /// no other selected reason is active. Off by default, so the first override in the reason list
+    /// still wins, bitrate or not.
+    /// </summary>
+    public bool BitrateOverridesOnlyWhenAlone { get; set; } = false;
+
     public string[] IncludedClientPatterns { get; set; } = Array.Empty<string>();
 
     public string[] ExcludedClientPatterns { get; set; } = Array.Empty<string>();

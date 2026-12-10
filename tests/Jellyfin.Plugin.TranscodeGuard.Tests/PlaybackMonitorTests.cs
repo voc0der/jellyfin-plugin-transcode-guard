@@ -310,6 +310,40 @@ public sealed class PlaybackMonitorTests : IAsyncLifetime
     }
 
     [Theory]
+    // Off, the default: the first override found wins, even a bitrate one riding along a codec failure.
+    [InlineData(false, true, true, true)]
+    // On: a selected codec failure takes the message back, and it has no override of its own.
+    [InlineData(true, true, true, false)]
+    // On, but the codec reason is not selected, so bitrate is the only selected reason.
+    [InlineData(true, true, false, true)]
+    // On, and bitrate is the only reason Jellyfin gave.
+    [InlineData(true, false, true, true)]
+    public async Task Playback_BitrateOverrideCanBeLimitedToBitrateOnlyTranscodes(
+        bool onlyWhenAlone,
+        bool codecActive,
+        bool codecSelected,
+        bool expectBitrateMessage)
+    {
+        _session.TranscodingInfo!.TranscodeReasons = codecActive
+            ? TranscodeReason.VideoCodecNotSupported | TranscodeReason.ContainerBitrateExceedsLimit
+            : TranscodeReason.ContainerBitrateExceedsLimit;
+        _config.AlertTranscodeReasons = codecSelected
+            ? new[] { "VideoCodecNotSupported", "ContainerBitrateExceedsLimit" }
+            : new[] { "ContainerBitrateExceedsLimit" };
+        _config.ReasonMessageOverrides = new[]
+        {
+            new ReasonMessageOverride { ReasonName = "ContainerBitrateExceedsLimit", Message = "Bitrate warning" }
+        };
+        _config.BitrateOverridesOnlyWhenAlone = onlyWhenAlone;
+
+        await StartPlaybackAsync();
+
+        Assert.Equal(
+            expectBitrateMessage ? "Bitrate warning" : _config.NagMessage,
+            Assert.Single(_messages.Deliveries).Command.Text);
+    }
+
+    [Theory]
     [InlineData("Jellyfin Web", true)]
     [InlineData("Jellyfin Media Player", false)]
     public async Task Playback_AttachesTheInstallWarningOnlyForBrowserClients(string client, bool isBrowser)
