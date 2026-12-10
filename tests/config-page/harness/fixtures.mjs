@@ -75,6 +75,7 @@ export function configA(users) {
         ReasonMessageOverrides: [
             { ReasonName: 'VideoCodecNotSupported', Message: 'Harness A override for the video codec.' }
         ],
+        BitrateOverridesOnlyWhenAlone: true,
         IncludedClientPatterns: ['Jellyfin Web'],
         ExcludedClientPatterns: ['Kodi', 'Roku'],
         ExcludedUserIds: [users.guest],
@@ -157,6 +158,7 @@ export function configB(users) {
         ReasonMessageOverrides: [
             { ReasonName: 'DirectPlayError', Message: 'Harness B override for direct play errors.' }
         ],
+        BitrateOverridesOnlyWhenAlone: false,
         IncludedClientPatterns: ['browser', 'Jellyfin Media Player'],
         ExcludedClientPatterns: [],
         EnableMotd: false,
@@ -216,6 +218,7 @@ export const FIELDS = [
     { tab: 'playback', id: 'txtMessageTimeout', prop: 'MessageTimeoutMs', kind: 'number' },
     { tab: 'playback', id: 'chkEnableLogging', prop: 'EnableLogging', kind: 'checkbox' },
     { tab: 'playback', id: 'chkExcludeLiveTv', prop: 'ExcludeLiveTv', kind: 'checkbox' },
+    { tab: 'playback', id: 'chkBitrateOverridesOnlyWhenAlone', prop: 'BitrateOverridesOnlyWhenAlone', kind: 'checkbox' },
     { tab: 'playback', id: 'txtIncludedClientPatterns', prop: 'IncludedClientPatterns', kind: 'patterns' },
     { tab: 'playback', id: 'txtExcludedClientPatterns', prop: 'ExcludedClientPatterns', kind: 'patterns' },
 

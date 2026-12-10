@@ -346,6 +346,16 @@ public class PlaybackMonitor : IHostedService
 
         var activeReasons = transcodeInfo.TranscodeReasons;
 
+        // Optionally, a bitrate override speaks only for a transcode where bitrate is the sole
+        // selected reason. Any other selected reason that is active takes the message back.
+        if (config.BitrateOverridesOnlyWhenAlone
+            && (activeReasons
+                & TranscodeGuardRules.BuildConfiguredNagReasonMask(config.AlertTranscodeReasons)
+                & ~TranscodeGuardRules.BitrateReasons) != 0)
+        {
+            activeReasons &= ~TranscodeGuardRules.BitrateReasons;
+        }
+
         // First override configured for an active reason wins; reason order sets the priority.
         var overrideMatch = config.AlertTranscodeReasons
             .Where(reasonName => !string.IsNullOrWhiteSpace(reasonName))
