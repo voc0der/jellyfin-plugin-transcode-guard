@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.59",
+        "changelog": "## What's Changed\n\n- test(config-page): cover the bitrate-only messages setting (7f40f11)\n- feat(config): optionally keep bitrate messages for bitrate-only transcodes (208458f)\n- chore(release): update the plugin catalogue for 1.0.1.58 (3ce82b6)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.58...1.0.1.59\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.59/Transcode_Guard_1.0.1.59.zip",
+        "checksum": "ef540662608228591e83ec261405a6fb",
+        "timestamp": "2026-12-10T20:05:55Z"
+      },
+      {
         "version": "1.0.1.58",
         "changelog": "## What's Changed\n\n- test(config-page): cover the opt-in bitrate reasons (e59961f)\n- feat(config): add bitrate transcode reasons, off by default (fd6f1a6)\n- chore(deps): pin dependencies (#109) (98886d4)\n- refactor(ci): use the shared plugin workflows from jellyfin-plugins (#108) (867e3b0)\n- chore(deps): update renovatebot/github-action action to v48 (ba8a329)\n- chore(deps): update dotnet monorepo to v11 (e51e475)\n- chore(deps): update all non-major dependencies (2a6fa3d)\n- docs(readme): shorten badge labels so the badges fit on one line (177fd75)\n- docs(readme): restyle badges as flat-square with logos (3c6b49f)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/v1.0.1.57...1.0.1.58\n",
         "targetAbi": "12.0.0.0",
