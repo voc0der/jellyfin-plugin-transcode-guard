@@ -144,7 +144,14 @@
                                 <span>Clear All</span>
                             </button>
                         </div>
-                        <div id="transcodeReasonList" style="margin-bottom: 20px;"></div>
+                        <div id="transcodeReasonList" style="margin-bottom: 8px;"></div>
+                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom: 20px;">
+                            <label>
+                                <input type="checkbox" is="emby-checkbox" id="chkBitrateOverridesOnlyWhenAlone" name="chkBitrateOverridesOnlyWhenAlone" />
+                                <span>Bitrate Messages Only When Bitrate Is the Only Reason</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">When another selected reason is also active, skip the bitrate reasons' override messages and show that reason's override or the main Nag Message instead. Off by default.</div>
+                        </div>
 
                         <h2>Client Filters</h2>
                         <div class="fieldDescription" style="margin-bottom: 12px;">
@@ -1794,6 +1801,7 @@
                     document.getElementById('chkReapPausedDirectPlay').checked = config.ReapPausedDirectPlay === true;
                     FeatureSwitches.updateAll();
                     ReasonSelector.render(config.AlertTranscodeReasons, config.ReasonMessageOverrides);
+                    document.getElementById('chkBitrateOverridesOnlyWhenAlone').checked = config.BitrateOverridesOnlyWhenAlone === true;
                     // Restarts the session monitor when the page comes back on its Live Sessions tab.
                     SettingsTabs.show(SettingsTabs.current());
                     Dashboard.hideLoadingMsg();
@@ -1884,6 +1892,7 @@
                     config.ReapPausedDirectPlay = document.getElementById('chkReapPausedDirectPlay').checked;
                     config.AlertTranscodeReasons = ReasonSelector.getSelectedReasonNames();
                     config.ReasonMessageOverrides = ReasonSelector.getReasonMessageOverrides();
+                    config.BitrateOverridesOnlyWhenAlone = document.getElementById('chkBitrateOverridesOnlyWhenAlone').checked;
 
                     return ApiClient.updatePluginConfiguration(TranscodeGuardConfig.pluginId, config).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);

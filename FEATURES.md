@@ -65,6 +65,13 @@ Leave an override blank and the reason falls back to the main Nag Message.
 When several selected reasons are active at once, the first override in the
 reason list wins.
 
+That includes the bitrate reasons, which sit at the end of the list: a
+transcode that fails on the video codec *and* is over the bitrate limit gets
+the bitrate override if the codec reason has none of its own. Tick **Bitrate
+Messages Only When Bitrate Is the Only Reason** (off by default) to keep the
+bitrate messages for transcodes where bitrate is the only selected reason; the
+rest get their own override or the main Nag Message.
+
 **Worth knowing.** The nag fires once per video, not once per session — a user
 watching three bad files gets three messages, but seeking around one file gets
 one. Every nagged playback is also recorded, which is what feeds the login nag
