@@ -51,31 +51,7 @@ public class TranscodeEventStore
 
             await SaveEventsAsync(events).ConfigureAwait(false);
         }
-        catch (IOException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (NotSupportedException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (ArgumentException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (ObjectDisposedException ex)
-        {
-            _logger.LogError(ex, "Error adding transcode event");
-        }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or ObjectDisposedException or InvalidOperationException)
         {
             _logger.LogError(ex, "Error adding transcode event");
         }
@@ -189,27 +165,7 @@ public class TranscodeEventStore
             var json = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
             return JsonSerializer.Deserialize<List<TranscodeEvent>>(json) ?? new List<TranscodeEvent>();
         }
-        catch (IOException ex)
-        {
-            _logger.LogError(ex, "Error loading transcode events from {FilePath}", filePath);
-            return new List<TranscodeEvent>();
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogError(ex, "Error loading transcode events from {FilePath}", filePath);
-            return new List<TranscodeEvent>();
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogError(ex, "Error loading transcode events from {FilePath}", filePath);
-            return new List<TranscodeEvent>();
-        }
-        catch (NotSupportedException ex)
-        {
-            _logger.LogError(ex, "Error loading transcode events from {FilePath}", filePath);
-            return new List<TranscodeEvent>();
-        }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
         {
             _logger.LogError(ex, "Error loading transcode events from {FilePath}", filePath);
             return new List<TranscodeEvent>();
@@ -225,23 +181,7 @@ public class TranscodeEventStore
             var json = JsonSerializer.Serialize(events, new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(filePath, json).ConfigureAwait(false);
         }
-        catch (IOException ex)
-        {
-            _logger.LogError(ex, "Error saving transcode events to {FilePath}", filePath);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogError(ex, "Error saving transcode events to {FilePath}", filePath);
-        }
-        catch (JsonException ex)
-        {
-            _logger.LogError(ex, "Error saving transcode events to {FilePath}", filePath);
-        }
-        catch (NotSupportedException ex)
-        {
-            _logger.LogError(ex, "Error saving transcode events to {FilePath}", filePath);
-        }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
         {
             _logger.LogError(ex, "Error saving transcode events to {FilePath}", filePath);
         }

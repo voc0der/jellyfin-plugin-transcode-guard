@@ -7,8 +7,93 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Tests;
 
-public class BrowserScriptRegistrarTests
+// StartAsync reads Plugin.Instance, which the playback monitor tests also install.
+[Collection(PlaybackMonitorCollection.Name)]
+public sealed class BrowserScriptRegistrarTests : IDisposable
 {
+    private readonly Plugin? _previousPlugin = Plugin.Instance;
+    private readonly string _root = Directory.CreateTempSubdirectory("transcode-guard-registrar-").FullName;
+
+    public void Dispose()
+    {
+        SetPlugin(_previousPlugin);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private static void SetPlugin(Plugin? plugin)
+        => typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, plugin);
+
+    private Plugin CreatePlugin(bool browserNag)
+    {
+        var plugin = new Plugin(new TestApplicationPaths(_root), new PlaybackConfigurationSerializer());
+        plugin.Configuration.EnableBrowserInstallNag = browserNag;
+        return plugin;
+    }
+
+    [Fact]
+    public async Task StartAsync_RegistersAndFollowsSettingsSavesUntilStopped()
+    {
+        var plugin = CreatePlugin(browserNag: true);
+        var injector = new CountingInjector();
+        var registrar = injector.CreateRegistrar(new ListLogger<BrowserScriptRegistrar>());
+
+        await registrar.StartAsync(CancellationToken.None);
+        Assert.Equal(1, injector.RegisterCalls);
+
+        plugin.UpdateConfiguration(new PluginConfiguration { EnableBrowserInstallNag = false });
+        Assert.Equal(1, injector.UnregisterCalls);
+
+        await registrar.StopAsync(CancellationToken.None);
+        plugin.UpdateConfiguration(new PluginConfiguration { EnableBrowserInstallNag = true });
+        Assert.Equal(1, injector.RegisterCalls);
+    }
+
+    [Fact]
+    public async Task StartAsync_WithoutThePluginLoaded_LeavesTheInjectorAlone()
+    {
+        SetPlugin(null);
+        var injector = new CountingInjector();
+        var registrar = injector.CreateRegistrar(new ListLogger<BrowserScriptRegistrar>());
+
+        await registrar.StartAsync(CancellationToken.None);
+        await registrar.StopAsync(CancellationToken.None);
+
+        Assert.Equal(0, injector.RegisterCalls);
+        Assert.Equal(0, injector.UnregisterCalls);
+    }
+
+    // The registrar runs inside the settings save's ConfigurationChanged event, so anything that
+    // escaped it would fail the save. A broken log sink is one way for that to happen.
+    [Fact]
+    public async Task SettingsSave_SucceedsWhenRegisteringThrowsUnexpectedly()
+    {
+        var plugin = CreatePlugin(browserNag: false);
+        var injector = new CountingInjector();
+        var logger = new InformationThrowingLogger();
+        var registrar = injector.CreateRegistrar(logger);
+        await registrar.StartAsync(CancellationToken.None);
+
+        var error = Record.Exception(() => plugin.UpdateConfiguration(new PluginConfiguration { EnableBrowserInstallNag = true }));
+
+        Assert.Null(error);
+        Assert.Equal(1, injector.RegisterCalls);
+        Assert.IsType<InvalidOperationException>(Assert.Single(logger.Errors));
+        await registrar.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public void TheDefaultConstructor_UsesTheEmbeddedScriptAndTheRealInjectorLookup()
+    {
+        var logger = new ListLogger<BrowserScriptRegistrar>();
+        var registrar = new BrowserScriptRegistrar(logger);
+
+        registrar.Apply(new PluginConfiguration { EnableBrowserInstallNag = true });
+
+        // This test process has no JavaScript Injector loaded.
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("JavaScript Injector plugin was not found", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ScriptId_IsStableAndDerivedFromThePluginGuid()
     {
@@ -135,6 +220,35 @@ public class BrowserScriptRegistrarTests
         Assert.DoesNotContain("=>", script, StringComparison.Ordinal);
         Assert.DoesNotContain("`", script, StringComparison.Ordinal);
         Assert.DoesNotMatch(new Regex(@"(?<![\w$-])(let|const|class|async|await)\s+[\w$]"), script);
+    }
+
+    private sealed class InformationThrowingLogger : ILogger<BrowserScriptRegistrar>
+    {
+        public List<Exception?> Errors { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information)
+            {
+                throw new InvalidOperationException("log sink unavailable");
+            }
+
+            if (logLevel == LogLevel.Error)
+            {
+                Errors.Add(exception);
+            }
+        }
     }
 
     private sealed class CountingInjector

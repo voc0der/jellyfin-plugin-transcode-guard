@@ -1,6 +1,9 @@
 using Jellyfin.Plugin.TranscodeGuard.Messaging;
+using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Session;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Tests;
@@ -517,6 +520,138 @@ public class ClientMessageServiceTests
             CancellationToken.None));
 
         Assert.Equal(new IReadOnlyDictionary<string, string>?[] { null }, received);
+    }
+
+    [Fact]
+    public void SelectSession_PrefersTheSessionPlayingTheItemWhenADeviceHasSeveral()
+    {
+        // A client that reconnected can leave two live sessions on one device.
+        var itemId = Guid.NewGuid();
+        var stale = TestSessions.Create("session-1", "device-1", AliceId);
+        var playing = TestSessions.Create("session-2", "device-1", AliceId);
+        playing.NowPlayingItem = new BaseItemDto { Id = itemId };
+        var sessions = new List<SessionInfo> { stale, playing };
+
+        Assert.Same(playing, ClientMessageService.SelectSession(sessions, "device-1", AliceId, itemId));
+        Assert.Same(stale, ClientMessageService.SelectSession(sessions, "device-1", AliceId, Guid.NewGuid()));
+        Assert.Same(stale, ClientMessageService.SelectSession(sessions, "device-1", AliceId, Guid.Empty));
+    }
+
+    [Theory]
+    [InlineData("ResourceNotFound")]
+    [InlineData("ObjectDisposed")]
+    [InlineData("InvalidOperation")]
+    [InlineData("Argument")]
+    [InlineData("Canceled")]
+    public async Task SendMessageAsync_ASendJellyfinFails_IsNotReportedDelivered(string failure)
+    {
+        Exception error = failure switch
+        {
+            "ResourceNotFound" => new ResourceNotFoundException("session gone"),
+            "ObjectDisposed" => new ObjectDisposedException("socket"),
+            "InvalidOperation" => new InvalidOperationException("socket closed"),
+            "Argument" => new ArgumentException("bad session id"),
+            _ => new OperationCanceledException("send timed out")
+        };
+        var logger = new ListLogger<ClientMessageService>();
+        var session = ActiveSession();
+        await using var service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) => Task.FromException(error),
+            (_, _) => Task.CompletedTask);
+
+        var delivered = await service.SendMessageAsync(
+            session,
+            new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 },
+            false,
+            "test",
+            "failing delivery",
+            false,
+            logger,
+            CancellationToken.None);
+
+        Assert.False(delivered);
+        var logged = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.Contains("session-1", logged.Message, StringComparison.Ordinal);
+    }
+
+    // With logging on, each send says what the client can do, so an admin can tell why a
+    // popup never appeared.
+    [Fact]
+    public async Task SendMessageAsync_WithLogging_WarnsWhenTheClientDoesNotAdvertiseDisplayMessage()
+    {
+        var logger = new ListLogger<ClientMessageService>();
+        var session = ActiveSession();
+        await using var service = new ClientMessageService(() => new[] { session }, (_, _, _) => Task.CompletedTask, (_, _) => Task.CompletedTask);
+
+        Assert.True(await service.SendMessageAsync(
+            session,
+            new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 },
+            false,
+            "test",
+            "logged delivery",
+            true,
+            logger,
+            CancellationToken.None));
+
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information
+            && entry.Message.Contains("SupportedCommands: None", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("does not advertise DisplayMessage", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains("Completed test message send", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_WithLogging_WarnsWhenNoControllerCanReceiveIt()
+    {
+        var logger = new ListLogger<ClientMessageService>();
+        var session = TestSessions.Create("session-1", "device-1", AliceId);
+        var sends = 0;
+        await using var service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) =>
+            {
+                sends++;
+                return Task.CompletedTask;
+            },
+            (_, _) => Task.CompletedTask);
+
+        Assert.False(await service.SendMessageAsync(
+            session,
+            new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 },
+            false,
+            "test",
+            "no controller",
+            true,
+            logger,
+            CancellationToken.None));
+
+        Assert.Equal(0, sends);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("0 controller(s)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Dispose_CancelsStickyRefreshes_AndRefusesLaterMessages()
+    {
+        var session = ActiveSession();
+        var sends = 0;
+        var service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref sends);
+                return Task.CompletedTask;
+            },
+            (delay, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+        var command = new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 };
+
+        Assert.True(await service.SendMessageAsync(session, command, true, "test", "sticky", false, NullLogger.Instance, CancellationToken.None));
+        service.Dispose();
+        await service.WaitForPendingMessagesAsync();
+
+        Assert.False(await service.SendMessageAsync(session, command, false, "test", "after dispose", false, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal(1, sends);
     }
 
     private static SessionInfo ActiveSession()
