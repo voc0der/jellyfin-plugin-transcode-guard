@@ -1,7 +1,7 @@
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 using Jellyfin.Plugin.TranscodeGuard.Data;
 using Jellyfin.Plugin.TranscodeGuard.Models;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Tests;
 
@@ -153,6 +153,53 @@ public class TranscodeEventStoreTests
         };
     }
 
+    // Nags read the history and must keep working when it is damaged; the next event starts it
+    // afresh rather than every read failing until someone deletes the file.
+    [Fact]
+    public async Task ACorruptHistory_ReadsAsEmpty_AndIsStartedAfresh()
+    {
+        using var harness = new StoreHarness();
+        var userId = Guid.NewGuid().ToString();
+        Directory.CreateDirectory(Path.GetDirectoryName(harness.DataFilePath)!);
+        await File.WriteAllTextAsync(harness.DataFilePath, "{ not json", TestContext.Current.CancellationToken);
+
+        var status = await harness.Store.GetUserNagStatusAsync(userId, 7);
+        await harness.AddEventAsync(CreateEvent(userId, NagEventKind.BadTranscode, DateTime.UtcNow.AddHours(-1), "bad-1"));
+
+        Assert.Equal(0, status.BadTranscodeCount);
+        Assert.Contains(harness.Logger.Entries, entry => entry.Level == LogLevel.Error
+            && entry.Message.Contains("Error loading transcode events", StringComparison.Ordinal));
+        Assert.Equal("bad-1", Assert.Single(await harness.Store.GetUserEventsAsync(userId, 7)).ItemId);
+    }
+
+    // AddEvent is fire-and-forget (async void), so anything it let escape would reach the
+    // process's unhandled exception handler.
+    [Fact]
+    public async Task AHistoryThatCannotBeWritten_IsLoggedNotThrown()
+    {
+        using var harness = new StoreHarness();
+        var userId = Guid.NewGuid().ToString();
+        Directory.CreateDirectory(harness.DataFilePath);
+
+        harness.Store.AddEvent(CreateEvent(userId, NagEventKind.BadTranscode, DateTime.UtcNow.AddHours(-1), "bad-1"));
+
+        await WaitForAsync(() => Task.FromResult(harness.HasLogged("Error saving transcode events")));
+        Assert.Empty(await harness.Store.GetUserEventsAsync(userId, 7));
+    }
+
+    [Fact]
+    public async Task ADataFolderThatCannotBeCreated_IsLoggedNotThrown()
+    {
+        using var harness = new StoreHarness();
+        var dataFolder = Path.GetDirectoryName(harness.DataFilePath)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(dataFolder)!);
+        await File.WriteAllTextAsync(dataFolder, "a file where the folder belongs", TestContext.Current.CancellationToken);
+
+        harness.Store.AddEvent(CreateEvent(Guid.NewGuid().ToString(), NagEventKind.BadTranscode, DateTime.UtcNow.AddHours(-1), "bad-1"));
+
+        await WaitForAsync(() => Task.FromResult(harness.HasLogged("Error adding transcode event")));
+    }
+
     private sealed class StoreHarness : IDisposable
     {
         private readonly string _rootPath = Path.Combine(Path.GetTempPath(), "transcode-nag-tests", Guid.NewGuid().ToString("N"));
@@ -160,10 +207,32 @@ public class TranscodeEventStoreTests
         public StoreHarness()
         {
             Directory.CreateDirectory(_rootPath);
-            Store = new TranscodeEventStore(new TestApplicationPaths(_rootPath), NullLogger<TranscodeEventStore>.Instance);
+            Store = new TranscodeEventStore(new TestApplicationPaths(_rootPath), Logger);
         }
 
         public TranscodeEventStore Store { get; }
+
+        public ListLogger<TranscodeEventStore> Logger { get; } = new();
+
+        public string DataFilePath => Path.Combine(_rootPath, "data", "plugins", "data", "TranscodeGuard", "events.json");
+
+        // The store logs from its own continuation, so a poll can overlap a write; the next
+        // poll looks again.
+        public bool HasLogged(string message)
+        {
+            try
+            {
+                return Logger.Entries.ToArray().Any(entry => entry.Level == LogLevel.Error && entry.Message.Contains(message, StringComparison.Ordinal));
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
 
         public async Task AddEventAsync(TranscodeEvent transcodeEvent)
         {

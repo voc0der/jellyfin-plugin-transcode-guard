@@ -66,6 +66,18 @@ Every pull request's **Build and Release** run keeps a develop build as an artif
 merges. `<JellyfinTargetAbi>` is the Jellyfin ABI the archive and the catalogue declare; revisit
 it whenever the Jellyfin packages move.
 
+Lint runs the tests in Release with coverlet and fails below **95% line coverage**
+(`coverage-minimum` in `.github/workflows/lint.yml`). To check locally:
+
+```bash
+coverage_dir=$(mktemp -d)
+dotnet test tests/Jellyfin.Plugin.TranscodeGuard.Tests --configuration Release \
+  --collect:"XPlat Code Coverage" --results-directory "$coverage_dir"
+python3 ../jellyfin-plugins/plugin-ci/coverage.py "$coverage_dir" --minimum 95
+```
+
+The README badge is updated by hand from that line coverage, rounded to a whole percent.
+
 ## LLM Disclosure
 
 This project uses LLM-assisted development. Contributions generated with AI assistance are welcome, but please review and test all code before submitting.

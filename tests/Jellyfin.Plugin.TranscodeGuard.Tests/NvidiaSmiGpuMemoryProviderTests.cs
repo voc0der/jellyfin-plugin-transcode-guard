@@ -170,6 +170,144 @@ public class NvidiaSmiGpuMemoryProviderTests
         return path;
     }
 
+    private static string Script(string body)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "fake-nvidia-smi-" + Guid.NewGuid().ToString("N") + ".sh");
+        File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return path;
+    }
+
+    // The failure cache exists for this case: a hung nvidia-smi must cost one admission its
+    // timeout, not hold every transcode until it answers.
+    [UnixFact]
+    public async Task GetFreeMemoryAsync_AHungNvidiaSmiTimesOutAndFailsOpen()
+    {
+        var script = ScriptedNvidiaSmi("0, 4096", sleepSeconds: 30);
+        try
+        {
+            using var provider = Create(script);
+            var started = DateTime.UtcNow;
+
+            var result = await provider.GetFreeMemoryAsync(0, 300, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Contains("did not respond within 300 ms", result.FailureReason, StringComparison.Ordinal);
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            File.Delete(script);
+            File.Delete(script + ".calls");
+        }
+    }
+
+    [UnixFact]
+    public async Task GetFreeMemoryAsync_AFailureNamesTheFirstLineOfWhatNvidiaSmiSaid()
+    {
+        var script = Script(
+            "echo \"NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\" >&2\n"
+            + "echo \"Make sure that the latest NVIDIA driver is installed and running.\" >&2\n"
+            + "exit 9");
+        try
+        {
+            using var provider = Create(script);
+
+            var result = await provider.GetFreeMemoryAsync(0, 5000, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.EndsWith("exited with code 9: NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.", result.FailureReason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+    }
+
+    [Fact]
+    public async Task GetFreeMemoryAsync_AfterDisposeFailsOpen()
+    {
+        var provider = Create("true");
+        provider.Dispose();
+        provider.Dispose();
+
+        var free = await provider.GetFreeMemoryAsync(0, 1000, CancellationToken.None);
+        var used = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(1234, 1000, CancellationToken.None);
+
+        Assert.Equal("the plugin is shutting down", free.FailureReason);
+        Assert.Equal("the plugin is shutting down", used.FailureReason);
+    }
+
+    [Fact]
+    public async Task TheDefaultConstructor_FailsOpenWithoutAnInstalledNvidiaSmi()
+    {
+        using var provider = new NvidiaSmiGpuMemoryProvider(NullLogger<NvidiaSmiGpuMemoryProvider>.Instance);
+
+        var result = await provider.GetFreeMemoryAsync(0, 5000, CancellationToken.None);
+
+        // Whatever this machine has, the answer is a reading or a reason, never an exception.
+        Assert.True(result.Success || !string.IsNullOrWhiteSpace(result.FailureReason));
+    }
+
+    [Fact]
+    public async Task GetUsedMemoryAsync_RefusesAnInvalidProcessId()
+    {
+        using var provider = Create("true");
+
+        var result = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(0, 1000, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("the process ID is invalid", result.FailureReason);
+    }
+
+    [Fact]
+    public async Task GetUsedMemoryAsync_ACancelledRequestFailsRatherThanThrowing()
+    {
+        using var provider = Create("true");
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var result = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(1234, 1000, cancelled.Token);
+
+        Assert.False(result.Success);
+        Assert.Contains("cancelled", result.FailureReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetUsedMemoryAsync_MissingExecutableFailsWithoutThrowing()
+    {
+        using var provider = Create(Path.Combine(Path.GetTempPath(), "definitely-not-nvidia-smi-" + Guid.NewGuid().ToString("N")));
+
+        var result = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(1234, 1000, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("is not available", result.FailureReason, StringComparison.Ordinal);
+    }
+
+    [UnixFact]
+    public async Task GetUsedMemoryAsync_AProcessNvidiaSmiDoesNotListFails()
+    {
+        var script = ScriptedNvidiaSmi("999, 10");
+        try
+        {
+            using var provider = Create(script);
+
+            var result = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(1234, 5000, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Contains("did not report usable GPU memory for process 1234", result.FailureReason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(script);
+            File.Delete(script + ".calls");
+        }
+    }
+
     [Fact]
     public async Task GetFreeMemoryAsync_ConcurrentCallsDoNotDeadlock()
     {
