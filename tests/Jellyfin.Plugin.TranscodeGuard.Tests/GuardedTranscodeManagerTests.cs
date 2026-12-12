@@ -4,6 +4,8 @@ using Jellyfin.Plugin.TranscodeGuard.Data;
 using Jellyfin.Plugin.TranscodeGuard.Gpu;
 using Jellyfin.Plugin.TranscodeGuard.Limits;
 using Jellyfin.Plugin.TranscodeGuard.Messaging;
+using Jellyfin.Plugin.TranscodeGuard.Prerolls;
+using Jellyfin.Plugin.TranscodeGuard.Sessions;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Streaming;
@@ -11,6 +13,7 @@ using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Session;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -858,6 +861,125 @@ public class GuardedTranscodeManagerTests
 
         Assert.Empty(services);
         Assert.NotNull(PluginServiceRegistrator.DecorationFailure);
+    }
+
+    // Each guard is an extra; one that fails must cost its own check, never the playback.
+    [Theory]
+    [InlineData("limit")]
+    [InlineData("simultaneous")]
+    public async Task StartFfMpeg_ABrokenGuardLetsTheTranscodeThrough(string broken)
+    {
+        Func<PluginConfiguration?> unreadable = () => throw new InvalidOperationException("settings unreadable");
+        using var store = new TestEventStore();
+        var limitGuard = broken == "limit"
+            ? new TranscodeLimitGuard(store.Store, new RecordingClientMessageService(), NullLogger<TranscodeLimitGuard>.Instance, unreadable)
+            : DisabledLimitGuard();
+        var concurrentGuard = broken == "simultaneous"
+            ? new ConcurrentTranscodeGuard(new RecordingClientMessageService(), NullLogger<ConcurrentTranscodeGuard>.Instance, unreadable)
+            : DisabledConcurrentGuard();
+        var gpuGuard = new GpuResourceGuard(
+            FakeGpuMemoryProvider.WithFreeMiB(8000),
+            new RecordingClientMessageService(),
+            NullLogger<GpuResourceGuard>.Instance,
+            () => new PluginConfiguration());
+        var logger = new ListLogger<GuardedTranscodeManager>();
+        var inner = new SpyTranscodeManager();
+        using var decorator = new GuardedTranscodeManager(inner, gpuGuard, limitGuard, concurrentGuard, logger);
+        using var cts = new CancellationTokenSource();
+
+        await decorator.StartFfMpeg(CreateHardwareVideoState(), "/config/transcodes/abc.m3u8", CudaNvencArguments, AliceId, TranscodingJobType.Hls, cts);
+
+        Assert.Equal(1, inner.StartFfMpegCallCount);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error
+            && entry.Message.Contains("allowing the transcode to proceed", StringComparison.Ordinal));
+    }
+
+    // The decorator replaces Jellyfin's own registration, so every member other than launching
+    // FFmpeg must reach Jellyfin's manager untouched: a dropped kill or ping would leave jobs
+    // running or let them time out.
+    [Fact]
+    public async Task EverythingButLaunchingFfmpeg_IsPassedToJellyfinsManagerUnchanged()
+    {
+        var inner = ScriptedProxy.Create<ITranscodeManager>(out var script);
+        var calls = new List<string>();
+        var job = new TranscodingJob(NullLogger<TranscodingJob>.Instance);
+        using var lockHandle = new MemoryStream();
+        Func<string, bool> deleteFiles = _ => true;
+        script.Handlers["GetTranscodingJob/1"] = args => Called(calls, "job " + args[0], job);
+        script.Handlers["GetTranscodingJob/2"] = args => Called(calls, "job " + args[0] + " " + args[1], job);
+        script.Handlers["PingTranscodingJob"] = args => Called(calls, "ping " + args[0] + " " + args[1], null);
+        script.Handlers["KillTranscodingJobs"] = args => Called(calls, "kill " + args[0] + " " + (args[1] ?? "every session") + " " + ReferenceEquals(args[2], deleteFiles), Task.CompletedTask);
+        script.Handlers["ReportTranscodingProgress"] = args => Called(calls, "progress " + args[4], null);
+        script.Handlers["OnTranscodeBeginRequest"] = args => Called(calls, "begin " + args[0], job);
+        script.Handlers["OnTranscodeEndRequest"] = args => Called(calls, "end " + ReferenceEquals(args[0], job), null);
+        script.Handlers["LockAsync"] = args => Called(calls, "lock " + args[0], ValueTask.FromResult<IDisposable>(lockHandle));
+        var guard = new GpuResourceGuard(
+            FakeGpuMemoryProvider.WithFreeMiB(8000),
+            new RecordingClientMessageService(),
+            NullLogger<GpuResourceGuard>.Instance,
+            () => new PluginConfiguration());
+        using var decorator = new GuardedTranscodeManager(inner, guard, DisabledLimitGuard(), DisabledConcurrentGuard(), NullLogger<GuardedTranscodeManager>.Instance);
+
+        Assert.Same(job, decorator.GetTranscodingJob("play-1"));
+        Assert.Same(job, decorator.GetTranscodingJob("/transcodes/a.m3u8", TranscodingJobType.Hls));
+        decorator.PingTranscodingJob("play-1", true);
+        await decorator.KillTranscodingJobs("device-1", null, deleteFiles);
+        decorator.ReportTranscodingProgress(job, null!, null, null, 42.5, null, null);
+        Assert.Same(job, decorator.OnTranscodeBeginRequest("/transcodes/a.m3u8", TranscodingJobType.Hls));
+        decorator.OnTranscodeEndRequest(job);
+        Assert.Same(lockHandle, await decorator.LockAsync("/transcodes/a.m3u8", CancellationToken.None));
+
+        Assert.Equal(
+            new[]
+            {
+                "job play-1",
+                "job /transcodes/a.m3u8 Hls",
+                "ping play-1 True",
+                "kill device-1 every session True",
+                "progress 42.5",
+                "begin /transcodes/a.m3u8",
+                "end True",
+                "lock /transcodes/a.m3u8"
+            },
+            calls);
+    }
+
+    private static object? Called(List<string> calls, string call, object? result)
+    {
+        calls.Add(call);
+        return result;
+    }
+
+    [Fact]
+    public void RegisterServices_RegistersTheGuardsAndHostedServices()
+    {
+        var services = BuildDecoratableCollection();
+
+        new PluginServiceRegistrator().RegisterServices(services, null!);
+
+        Assert.Null(PluginServiceRegistrator.DecorationFailure);
+        foreach (var type in new[] { typeof(IClientMessageService), typeof(IGpuMemoryProvider), typeof(TranscodeEventStore), typeof(PrerollVideos) })
+        {
+            Assert.Contains(services, service => service.ServiceType == type && service.Lifetime == ServiceLifetime.Singleton);
+        }
+
+        var hosted = services.Where(service => service.ServiceType == typeof(IHostedService)).Select(service => service.ImplementationType).ToArray();
+        Assert.Contains(typeof(PlaybackMonitor), hosted);
+        Assert.Contains(typeof(PausedTranscodeReaper), hosted);
+        Assert.Contains(typeof(BrowserScriptRegistrar), hosted);
+    }
+
+    // Jellyfin marks a plugin malfunctioned when its registrator throws, which would also cost
+    // the nags. Any failure while decorating has to degrade to "no guard" instead.
+    [Fact]
+    public void DecorateTranscodeManager_AFailureIsRecordedRatherThanThrown()
+    {
+        var services = BuildDecoratableCollection();
+        services.MakeReadOnly();
+
+        PluginServiceRegistrator.TryDecorateTranscodeManager(services);
+
+        Assert.StartsWith(nameof(InvalidOperationException), PluginServiceRegistrator.DecorationFailure, StringComparison.Ordinal);
     }
 
     [Fact]
