@@ -685,6 +685,92 @@ public class GpuResourceGuardTests
         first.Reservation!.Dispose();
     }
 
+    // Calibration after launch only observes; nothing it finds or fails to find may affect a
+    // process that is already running.
+    [Fact]
+    public async Task Calibration_WhenEverySampleFails_KeepsTheTimedReservation()
+    {
+        var logger = new ListLogger<GpuResourceGuard>();
+        var provider = new ScriptedProcessMemory(() => GpuProcessMemoryQueryResult.Failed("process not listed"));
+        var guard = new GpuResourceGuard(provider, new RecordingClientMessageService(), logger, EnabledConfig);
+        var request = SmallHardwareTranscodeRequest();
+
+        var attempt = await guard.TryReserveAsync(request, CancellationToken.None);
+        await attempt.Reservation!.MarkLaunched(4321, request);
+
+        Assert.Equal(3, provider.ProcessQueries);
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains("retaining the timed reservation (process not listed)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Calibration_AProviderThatThrows_IsLoggedNotThrown()
+    {
+        var logger = new ListLogger<GpuResourceGuard>();
+        var provider = new ScriptedProcessMemory(() => throw new InvalidOperationException("nvidia-smi crashed"));
+        var guard = new GpuResourceGuard(provider, new RecordingClientMessageService(), logger, EnabledConfig);
+        var request = SmallHardwareTranscodeRequest();
+
+        var attempt = await guard.TryReserveAsync(request, CancellationToken.None);
+        await attempt.Reservation!.MarkLaunched(4321, request);
+
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains("observation failed for PID 4321", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("no process memory")]
+    [InlineData("settings gone")]
+    [InlineData("settings unreadable")]
+    public async Task Calibration_IsSkippedWhenItCannotRun(string why)
+    {
+        var settings = "present";
+        var scripted = new ScriptedProcessMemory(() => GpuProcessMemoryQueryResult.FromUsedMiB(700));
+        IGpuMemoryProvider provider = why == "no process memory" ? FakeGpuMemoryProvider.WithFreeMiB(24000) : scripted;
+        var guard = new GpuResourceGuard(
+            provider,
+            new RecordingClientMessageService(),
+            NullLogger<GpuResourceGuard>.Instance,
+            () => settings switch
+            {
+                "gone" => null,
+                "unreadable" => throw new InvalidOperationException("settings unreadable"),
+                _ => EnabledConfig()
+            });
+        var request = SmallHardwareTranscodeRequest();
+        var attempt = await guard.TryReserveAsync(request, CancellationToken.None);
+
+        settings = why switch
+        {
+            "settings gone" => "gone",
+            "settings unreadable" => "unreadable",
+            _ => settings
+        };
+        await attempt.Reservation!.MarkLaunched(4321, request);
+
+        Assert.Equal(0, scripted.ProcessQueries);
+    }
+
+    [Fact]
+    public void TheRefusalReasonStandsWithoutSettings()
+    {
+        var guard = new GpuResourceGuard(FakeGpuMemoryProvider.WithFreeMiB(100), new RecordingClientMessageService(), NullLogger<GpuResourceGuard>.Instance, () => null);
+
+        Assert.Equal("Transcode Guard refused this hardware transcode: insufficient free GPU memory.", guard.BuildRefusalReason(HardwareTranscodeRequest()));
+    }
+
+    private sealed class ScriptedProcessMemory(Func<GpuProcessMemoryQueryResult> answer) : IGpuMemoryProvider, IGpuProcessMemoryProvider
+    {
+        public int ProcessQueries { get; private set; }
+
+        public Task<GpuMemoryQueryResult> GetFreeMemoryAsync(int gpuIndex, int timeoutMilliseconds, CancellationToken cancellationToken)
+            => Task.FromResult(GpuMemoryQueryResult.FromFreeMiB(24000));
+
+        public Task<GpuProcessMemoryQueryResult> GetUsedMemoryAsync(int processId, int timeoutMilliseconds, CancellationToken cancellationToken)
+        {
+            ProcessQueries++;
+            return Task.FromResult(answer());
+        }
+    }
+
     [Fact]
     public async Task TryReserveAsync_QueryFailureLaunchIsStillReservedForTheNextAdmission()
     {

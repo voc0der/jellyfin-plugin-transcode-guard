@@ -10,6 +10,7 @@ using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Session;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Tests;
@@ -30,6 +31,56 @@ public class TranscodeLimitGuardTests
 
         Assert.True(decision.IsAdmitted);
         Assert.Empty(harness.Messages.SentMessages);
+    }
+
+    // Finding the session is an input to the decision, not part of it: a lookup that throws
+    // leaves the decision standing, and with nobody to tell, the refusal is still a refusal.
+    [Fact]
+    public async Task ASessionThatCannotBeFound_StillGetsTheRefusal()
+    {
+        using var harness = new LimitHarness(EnabledConfig(threshold: 10), messages: new SessionLookupFails());
+        await harness.RecordBadTranscodesAsync(AliceId, 10);
+
+        var decision = await harness.AssessAsync(Request());
+
+        Assert.False(decision.IsAdmitted);
+    }
+
+    // A logging provider is diagnostic infrastructure; one that throws must not turn a refusal
+    // into an allowance.
+    [Fact]
+    public async Task ALoggerThatThrows_NeverTurnsARefusalIntoAnAllowance()
+    {
+        using var harness = new LimitHarness(EnabledConfig(threshold: 10), logger: new ThrowingLogger<TranscodeLimitGuard>());
+        await harness.RecordBadTranscodesAsync(AliceId, 10);
+
+        var decision = await harness.AssessAsync(Request());
+
+        Assert.False(decision.IsAdmitted);
+    }
+
+    [Fact]
+    public async Task NothingIsRefusedBeforeThePluginHasLoaded()
+    {
+        using var store = new TestEventStore();
+        var guard = new TranscodeLimitGuard(store.Store, new RecordingClientMessageService(), NullLogger<TranscodeLimitGuard>.Instance, () => null);
+
+        Assert.True((await guard.AssessAsync(Request(), CancellationToken.None)).IsAdmitted);
+    }
+
+    private sealed class SessionLookupFails : IClientMessageService
+    {
+        public SessionInfo? ResolveSession(string? deviceId, Guid userId, Guid itemId) => throw new InvalidOperationException("session table busy");
+
+        public void CancelPendingMessages(SessionInfo session, string? context = null)
+        {
+        }
+
+        public Task<bool> SendMessageAsync(SessionInfo session, MessageCommand command, bool useStickyMessages, string context, string detail, bool enableLogging, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("nobody to send to");
+
+        public Task<bool> SendMessageAsync(SessionInfo session, MessageCommand command, IReadOnlyDictionary<string, string>? extraArguments, bool useStickyMessages, string context, string detail, bool enableLogging, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("nobody to send to");
     }
 
     [Fact]
@@ -478,7 +529,8 @@ public class TranscodeLimitGuardTests
             PluginConfiguration config,
             Func<DateTimeOffset>? clock = null,
             IClientMessageService? messages = null,
-            PrerollVideos? videos = null)
+            PrerollVideos? videos = null,
+            ILogger<TranscodeLimitGuard>? logger = null)
         {
             Messages = new RecordingClientMessageService();
             Messages.AddSession(_session);
@@ -486,7 +538,7 @@ public class TranscodeLimitGuardTests
             Guard = new TranscodeLimitGuard(
                 _store.Store,
                 messages ?? Messages,
-                NullLogger<TranscodeLimitGuard>.Instance,
+                logger ?? NullLogger<TranscodeLimitGuard>.Instance,
                 () => config,
                 TimeSpan.FromSeconds(5),
                 TimeSpan.FromSeconds(3),

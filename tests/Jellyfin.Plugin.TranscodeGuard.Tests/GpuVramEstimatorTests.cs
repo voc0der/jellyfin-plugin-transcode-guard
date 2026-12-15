@@ -40,6 +40,35 @@ public class GpuVramEstimatorTests
     }
 
     [Fact]
+    public void Estimate_A1440pJobUsesThreeQuartersOfAGiB()
+    {
+        var request = VideoRequest();
+        request.SourceWidth = request.OutputWidth = 2560;
+        request.SourceHeight = request.OutputHeight = 1440;
+
+        Assert.Equal(768, GpuVramEstimator.Estimate(request).BudgetMiB);
+    }
+
+    [Fact]
+    public void Estimate_ACpuOnlyEncodeUsesNoGpuBudget()
+    {
+        var request = VideoRequest();
+        request.CommandLineArguments = "-i source.mkv -codec:v:0 libx264 output.m3u8";
+
+        Assert.Equal(0, GpuVramEstimator.Estimate(request).BudgetMiB);
+    }
+
+    [Fact]
+    public void Estimate_ReadsATenBitOutputFromTheProfileWhenItIsNotReported()
+    {
+        var request = VideoRequest();
+        request.OutputBitDepth = null;
+        request.CommandLineArguments = NvencArguments.Replace("output.m3u8", "-profile:v:0 main10 -pix_fmt:v:0 gray output.m3u8", StringComparison.Ordinal);
+
+        Assert.Equal(10, GpuVramEstimator.Estimate(request).OutputBitDepth);
+    }
+
+    [Fact]
     public void Estimate_4kHdrTonemapMatchesThe1381MiBMeasurement()
     {
         var request = VideoRequest();

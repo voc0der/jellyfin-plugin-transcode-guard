@@ -266,4 +266,14 @@ public sealed class PrerollRulesTests : IDisposable
     {
         return seen.Select((wasSeen, index) => new PrerollCandidate(Guid.NewGuid(), wasSeen, wasSeen ? Monday.AddMinutes(index) : null)).ToArray();
     }
+
+    // A configured clip path the platform cannot resolve matches nothing rather than failing
+    // the playback that asked.
+    [Fact]
+    public void AnUnresolvableLimitClipPathMatchesNothing()
+    {
+        var config = new PluginConfiguration { EnableTranscodeLimit = true, TranscodeLimitClipPath = "/clips/lim\0it.mp4" };
+
+        Assert.False(PrerollRules.IsLimitClip("/clips/limit.mp4", config));
+    }
 }

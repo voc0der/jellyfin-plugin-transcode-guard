@@ -40,6 +40,8 @@ public class GuardedTranscodeManagerTests
 
         public int StartFailuresRemaining { get; set; }
 
+        public System.Diagnostics.Process? JobProcess { get; set; }
+
         public bool Disposed => DisposeCallCount > 0;
 
         public Task<TranscodingJob> StartFfMpeg(
@@ -58,7 +60,7 @@ public class GuardedTranscodeManagerTests
                 throw new InvalidOperationException("inner start failed after process creation");
             }
 
-            return Task.FromResult(new TranscodingJob(NullLogger<TranscodingJob>.Instance));
+            return Task.FromResult(new TranscodingJob(NullLogger<TranscodingJob>.Instance) { Process = JobProcess });
         }
 
         public TranscodingJob? GetTranscodingJob(string playSessionId) => null;
@@ -867,6 +869,7 @@ public class GuardedTranscodeManagerTests
     [Theory]
     [InlineData("limit")]
     [InlineData("simultaneous")]
+    [InlineData("gpu")]
     public async Task StartFfMpeg_ABrokenGuardLetsTheTranscodeThrough(string broken)
     {
         Func<PluginConfiguration?> unreadable = () => throw new InvalidOperationException("settings unreadable");
@@ -881,7 +884,7 @@ public class GuardedTranscodeManagerTests
             FakeGpuMemoryProvider.WithFreeMiB(8000),
             new RecordingClientMessageService(),
             NullLogger<GpuResourceGuard>.Instance,
-            () => new PluginConfiguration());
+            broken == "gpu" ? unreadable : () => new PluginConfiguration());
         var logger = new ListLogger<GuardedTranscodeManager>();
         var inner = new SpyTranscodeManager();
         using var decorator = new GuardedTranscodeManager(inner, gpuGuard, limitGuard, concurrentGuard, logger);
@@ -892,6 +895,22 @@ public class GuardedTranscodeManagerTests
         Assert.Equal(1, inner.StartFfMpegCallCount);
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error
             && entry.Message.Contains("allowing the transcode to proceed", StringComparison.Ordinal));
+    }
+
+    // The process ID only feeds calibration. A launched job whose process cannot be read (one
+    // never started, or already disposed) is still a launched job.
+    [Fact]
+    public async Task StartFfMpeg_AProcessThatCannotBeReadStillLaunches()
+    {
+        var (decorator, inner, _) = CreateDecorator(freeMiB: 8000);
+        using var unstarted = new System.Diagnostics.Process();
+        inner.JobProcess = unstarted;
+        using var cts = new CancellationTokenSource();
+
+        var job = await decorator.StartFfMpeg(CreateHardwareVideoState(), "/config/transcodes/abc.m3u8", CudaNvencArguments, AliceId, TranscodingJobType.Hls, cts);
+
+        Assert.Same(unstarted, job.Process);
+        Assert.Equal(1, inner.StartFfMpegCallCount);
     }
 
     // The decorator replaces Jellyfin's own registration, so every member other than launching

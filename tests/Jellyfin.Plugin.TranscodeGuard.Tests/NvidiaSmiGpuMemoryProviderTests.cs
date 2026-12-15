@@ -253,6 +253,27 @@ public class NvidiaSmiGpuMemoryProviderTests
         Assert.True(result.Success || !string.IsNullOrWhiteSpace(result.FailureReason));
     }
 
+    [UnixFact]
+    public async Task GetUsedMemoryAsync_ARequestCancelledWhileNvidiaSmiRunsFailsRatherThanThrowing()
+    {
+        var script = ScriptedNvidiaSmi("1234, 10", sleepSeconds: 30);
+        try
+        {
+            using var provider = Create(script);
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+            var result = await ((IGpuProcessMemoryProvider)provider).GetUsedMemoryAsync(1234, 10000, cancel.Token);
+
+            Assert.False(result.Success);
+            Assert.Equal("the process-memory query was cancelled", result.FailureReason);
+        }
+        finally
+        {
+            File.Delete(script);
+            File.Delete(script + ".calls");
+        }
+    }
+
     [Fact]
     public async Task GetUsedMemoryAsync_RefusesAnInvalidProcessId()
     {

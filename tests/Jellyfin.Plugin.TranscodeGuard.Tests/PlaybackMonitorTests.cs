@@ -387,6 +387,33 @@ public sealed class PlaybackMonitorTests : IAsyncLifetime
         Assert.True((await _events.Store.GetUserNagStatusAsync(_session.UserId.ToString(), 30)).HasImprovementCredit);
     }
 
+    // Credits only mean something after a bad transcode, and one is enough: otherwise every
+    // direct play would grow events.json.
+    [Fact]
+    public async Task Playback_DirectPlayWithoutABadTranscode_EarnsNoCredit()
+    {
+        _session.TranscodingInfo = null;
+
+        await StartPlaybackAsync();
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(await UserEventsAsync(), entry => entry.Kind == NagEventKind.ImprovementCredit);
+    }
+
+    [Fact]
+    public async Task Playback_ASecondDirectPlay_EarnsNoSecondCredit()
+    {
+        await _events.SeedBadTranscodesAsync(_session.UserId, 1);
+        _session.TranscodingInfo = null;
+        await StartPlaybackAsync();
+        await WaitForAsync(async () => (await UserEventsAsync()).Any(entry => entry.Kind == NagEventKind.ImprovementCredit));
+
+        await StartPlaybackAsync();
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+
+        Assert.Single(await UserEventsAsync(), entry => entry.Kind == NagEventKind.ImprovementCredit);
+    }
+
     [Fact]
     public async Task Motd_SendsOncePerSessionAndCancelsOnSessionEnd()
     {

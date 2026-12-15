@@ -237,6 +237,19 @@ public class ConcurrentTranscodeGuardTests
         Assert.False((await harness.AssessAsync(Request("phone"))).IsAdmitted);
     }
 
+    // A process that cannot be read any more is gone; a slot that could never expire would
+    // hold the user's place until the server restarts.
+    [Fact]
+    public async Task AJobWhoseProcessCannotBeReadStopsCounting()
+    {
+        var harness = new ConcurrencyHarness(Enabled(globalMaximum: 1));
+        var decision = await harness.AssessAsync(Request("tv"));
+        using var unstarted = new System.Diagnostics.Process();
+        decision.Slot!.MarkLaunched(new TranscodingJob(NullLogger<TranscodingJob>.Instance) { Process = unstarted });
+
+        Assert.True((await harness.AssessAsync(Request("phone"))).IsAdmitted);
+    }
+
     [Theory]
     [InlineData(true, "copy")]
     [InlineData(true, "COPY")]
