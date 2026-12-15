@@ -654,6 +654,141 @@ public class ClientMessageServiceTests
         Assert.Equal(1, sends);
     }
 
+    [Fact]
+    public async Task SendMessageAsync_WithLogging_ReportsEachStickyRefresh()
+    {
+        var logger = new ListLogger<ClientMessageService>();
+        var session = ActiveSession();
+        session.Capabilities = new ClientCapabilities { SupportedCommands = [GeneralCommandType.DisplayMessage] };
+        await using var service = new ClientMessageService(() => new[] { session }, (_, _, _) => Task.CompletedTask, (_, _) => Task.CompletedTask);
+
+        Assert.True(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 15000 }, true, "test", "sticky", true, logger, CancellationToken.None));
+        await service.WaitForPendingMessagesAsync();
+
+        var entries = logger.Entries.ToArray();
+        Assert.Contains(entries, entry => entry.Message.Contains("SupportedCommands: DisplayMessage", StringComparison.Ordinal));
+        Assert.Contains(entries, entry => entry.Message.Contains("Completed sticky test message refresh 3 of 3", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    // A refresh never reaches a session that has gone, or a newer one that reused its ID.
+    [Fact]
+    public async Task SendMessageAsync_WithLogging_StopsRefreshingASessionThatWentAway()
+    {
+        var logger = new ListLogger<ClientMessageService>();
+        var session = ActiveSession();
+        var live = new List<SessionInfo> { session };
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sends = 0;
+        await using var service = new ClientMessageService(
+            () => live.ToArray(),
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref sends);
+                return Task.CompletedTask;
+            },
+            (_, cancellationToken) => gate.Task.WaitAsync(cancellationToken));
+
+        Assert.True(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 15000 }, true, "test", "sticky", true, logger, CancellationToken.None));
+        live.Clear();
+        gate.SetResult();
+        await service.WaitForPendingMessagesAsync();
+
+        Assert.Equal(1, sends);
+        Assert.Contains(logger.Entries.ToArray(), entry => entry.Message.Contains("Stopped refreshing sticky test message", StringComparison.Ordinal));
+    }
+
+    // A newer message for the session wins: one still being sent is cancelled, which is the
+    // newer message working, not a failure to report.
+    [Fact]
+    public async Task SendMessageAsync_WithLogging_ANewerMessageCancelsOneStillSending()
+    {
+        var logger = new ListLogger<ClientMessageService>();
+        var session = ActiveSession();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        await using var service = new ClientMessageService(
+            () => new[] { session },
+            async (_, _, cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    firstStarted.SetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+            },
+            (_, _) => Task.CompletedTask);
+        var command = new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 };
+
+        var first = service.SendMessageAsync(session, command, false, "test", "first", true, logger, CancellationToken.None);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var second = service.SendMessageAsync(session, command, false, "test", "second", true, logger, CancellationToken.None);
+
+        Assert.False(await first);
+        Assert.True(await second);
+        var entries = logger.Entries.ToArray();
+        Assert.Contains(entries, entry => entry.Level == LogLevel.Debug
+            && entry.Message.Contains("Canceled superseded test message delivery", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_ASessionWithoutAnId_IsNotSentTo()
+    {
+        var session = ActiveSession();
+        session.Id = null!;
+        var sends = 0;
+        await using var service = new ClientMessageService(() => new[] { session }, (_, _, _) =>
+        {
+            sends++;
+            return Task.CompletedTask;
+        }, (_, _) => Task.CompletedTask);
+
+        Assert.False(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 }, false, "test", "no id", false, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal(0, sends);
+    }
+
+    [Fact]
+    public async Task CancelPendingMessages_WithoutAContext_StopsEverythingForTheSession()
+    {
+        var session = ActiveSession();
+        var sends = 0;
+        await using var service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref sends);
+                return Task.CompletedTask;
+            },
+            (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+
+        await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 15000 }, true, "test", "sticky", false, NullLogger.Instance, CancellationToken.None);
+        service.CancelPendingMessages(session);
+        await service.WaitForPendingMessagesAsync();
+
+        Assert.Equal(1, sends);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_CancelsPendingRefreshesAndWaitsForThem()
+    {
+        var session = ActiveSession();
+        var sends = 0;
+        var service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref sends);
+                return Task.CompletedTask;
+            },
+            (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+
+        await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 15000 }, true, "test", "sticky", false, NullLogger.Instance, CancellationToken.None);
+        await service.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, sends);
+    }
+
     private static SessionInfo ActiveSession()
     {
         var session = TestSessions.Create("session-1", "device-1", AliceId);

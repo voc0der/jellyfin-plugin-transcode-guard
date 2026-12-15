@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.TranscodeGuard.Browser;
@@ -111,8 +110,6 @@ public class PlaybackMonitor : IHostedService
             return;
         }
 
-        // If we can't read a last-activity timestamp, polling can't safely infer "reopen".
-        // In that case, the controller-connected event still works for fresh sessions.
         foreach (var session in _sessionManager.Sessions)
         {
             if (session.Id == null || session.UserId == Guid.Empty)
@@ -120,12 +117,7 @@ public class PlaybackMonitor : IHostedService
                 continue;
             }
 
-            var lastActivity = TryGetSessionLastActivityUtc(session);
-            if (!lastActivity.HasValue)
-            {
-                continue;
-            }
-
+            var lastActivity = ToUtc(session.LastActivityDate);
             var shouldTreatAsOpen = false;
 
             lock (_sessionLastActivityLock)
@@ -133,17 +125,17 @@ public class PlaybackMonitor : IHostedService
                 if (_sessionLastActivityUtc.TryGetValue(session, out var prev))
                 {
                     // If the session jumped forward by a lot, consider it a "re-open".
-                    if (lastActivity.Value > prev && (lastActivity.Value - prev) >= OpenIdleThreshold)
+                    if (lastActivity > prev && (lastActivity - prev) >= OpenIdleThreshold)
                     {
                         shouldTreatAsOpen = true;
                     }
 
-                    _sessionLastActivityUtc[session] = lastActivity.Value;
+                    _sessionLastActivityUtc[session] = lastActivity;
                 }
                 else
                 {
                     // First time seeing this session in the poller - treat as open.
-                    _sessionLastActivityUtc[session] = lastActivity.Value;
+                    _sessionLastActivityUtc[session] = lastActivity;
                     shouldTreatAsOpen = true;
                 }
             }
@@ -165,46 +157,8 @@ public class PlaybackMonitor : IHostedService
         }
     }
 
-    private static DateTime? TryGetSessionLastActivityUtc(SessionInfo session)
-    {
-        try
-        {
-            // Jellyfin SessionInfo commonly exposes LastActivityDate (DateTime) or LastActivityDateUtc.
-            var type = session.GetType();
-            var prop = type.GetProperty("LastActivityDate", BindingFlags.Instance | BindingFlags.Public)
-                       ?? type.GetProperty("LastActivityDateUtc", BindingFlags.Instance | BindingFlags.Public)
-                       ?? type.GetProperty("LastActivity", BindingFlags.Instance | BindingFlags.Public);
-
-            if (prop == null)
-            {
-                return null;
-            }
-
-            var value = prop.GetValue(session);
-            if (value is DateTime dt)
-            {
-                return dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
-            }
-
-            return null;
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
-        catch (TargetException)
-        {
-            return null;
-        }
-        catch (TargetInvocationException)
-        {
-            return null;
-        }
-        catch (MethodAccessException)
-        {
-            return null;
-        }
-    }
+    private static DateTime ToUtc(DateTime value)
+        => value.Kind == DateTimeKind.Utc ? value : value.ToUniversalTime();
 
     private async void OnPlaybackStart(object? sender, PlaybackProgressEventArgs e)
     {
@@ -498,51 +452,40 @@ public class PlaybackMonitor : IHostedService
 
         // Only record a credit if the user has had at least one bad transcode recently.
         // This keeps events.json from growing rapidly for users who already direct play everything.
-        try
+        // Fire-and-forget: GetUserNagStatusAsync takes a lock and reads the file.
+        _ = Task.Run(async () =>
         {
-            // Fire-and-forget: GetUserNagStatusAsync takes a lock and reads the file.
-            _ = Task.Run(async () =>
+            var status = await _eventStore.GetUserNagStatusAsync(
+                session.UserId.ToString(),
+                30,
+                e => TranscodeGuardRules.IsStoredEventAllowed(e, config)).ConfigureAwait(false);
+
+            if (!status.LastBadTranscodeUtc.HasValue)
             {
-                var status = await _eventStore.GetUserNagStatusAsync(
-                    session.UserId.ToString(),
-                    30,
-                    e => TranscodeGuardRules.IsStoredEventAllowed(e, config)).ConfigureAwait(false);
+                return;
+            }
 
-                if (!status.LastBadTranscodeUtc.HasValue)
-                {
-                    return;
-                }
+            // If they already have an improvement credit after their most recent bad transcode, don't add another.
+            if (status.HasImprovementCredit)
+            {
+                return;
+            }
 
-                // If they already have an improvement credit after their most recent bad transcode, don't add another.
-                if (status.HasImprovementCredit)
-                {
-                    return;
-                }
+            var creditEvent = new TranscodeEvent
+            {
+                UserId = session.UserId.ToString(),
+                UserName = session.UserName ?? "Unknown",
+                ItemId = session.NowPlayingItem.Id.ToString(),
+                ItemName = session.NowPlayingItem.Name ?? "Unknown",
+                Timestamp = DateTime.UtcNow,
+                Reasons = 0,
+                Client = session.Client ?? "Unknown",
+                IsLiveTv = TranscodeGuardRules.IsLiveTvItem(session.NowPlayingItem),
+                Kind = NagEventKind.ImprovementCredit
+            };
 
-                var creditEvent = new TranscodeEvent
-                {
-                    UserId = session.UserId.ToString(),
-                    UserName = session.UserName ?? "Unknown",
-                    ItemId = session.NowPlayingItem.Id.ToString(),
-                    ItemName = session.NowPlayingItem.Name ?? "Unknown",
-                    Timestamp = DateTime.UtcNow,
-                    Reasons = 0,
-                    Client = session.Client ?? "Unknown",
-                    IsLiveTv = TranscodeGuardRules.IsLiveTvItem(session.NowPlayingItem),
-                    Kind = NagEventKind.ImprovementCredit
-                };
-
-                _eventStore.AddEvent(creditEvent);
-            });
-        }
-        catch (ObjectDisposedException ex)
-        {
-            _logger.LogDebug(ex, "Skipping improvement credit task because monitor is disposing");
-        }
-        catch (TaskSchedulerException ex)
-        {
-            _logger.LogDebug(ex, "Unable to queue improvement credit task");
-        }
+            _eventStore.AddEvent(creditEvent);
+        });
     }
 
     private async void OnSessionControllerConnected(object? sender, SessionEventArgs e)
@@ -573,13 +516,9 @@ public class PlaybackMonitor : IHostedService
 
         // Seed the reopen tracker now. Otherwise its first poll can classify this fresh session
         // as a reopen and send the login nag while the MOTD is still visible.
-        var lastActivity = TryGetSessionLastActivityUtc(session);
-        if (lastActivity.HasValue)
+        lock (_sessionLastActivityLock)
         {
-            lock (_sessionLastActivityLock)
-            {
-                _sessionLastActivityUtc[session] = lastActivity.Value;
-            }
+            _sessionLastActivityUtc[session] = ToUtc(session.LastActivityDate);
         }
 
         try

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -74,21 +75,26 @@ internal sealed class JavaScriptInjectorBridge
     /// </summary>
     /// <returns>The interface type, or null when the injector is not loaded.</returns>
     internal static Type? LocatePluginInterface()
-    {
-        foreach (var context in AssemblyLoadContext.All)
-        {
-            foreach (var assembly in context.Assemblies)
-            {
-                if (!string.Equals(assembly.GetName().Name, InjectorAssemblyName, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
+        => FindPluginInterface(AssemblyLoadContext.All.SelectMany(context => context.Assemblies));
 
-                var pluginInterface = assembly.GetType(PluginInterfaceTypeName, throwOnError: false);
-                if (pluginInterface != null)
-                {
-                    return pluginInterface;
-                }
+    /// <summary>
+    /// Finds the injector's <c>PluginInterface</c> among the given assemblies.
+    /// </summary>
+    /// <param name="assemblies">The assemblies to search, in order.</param>
+    /// <returns>The interface type, or null when no assembly is the injector.</returns>
+    internal static Type? FindPluginInterface(IEnumerable<Assembly> assemblies)
+    {
+        foreach (var assembly in assemblies)
+        {
+            if (!string.Equals(assembly.GetName().Name, InjectorAssemblyName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var pluginInterface = assembly.GetType(PluginInterfaceTypeName, throwOnError: false);
+            if (pluginInterface != null)
+            {
+                return pluginInterface;
             }
         }
 

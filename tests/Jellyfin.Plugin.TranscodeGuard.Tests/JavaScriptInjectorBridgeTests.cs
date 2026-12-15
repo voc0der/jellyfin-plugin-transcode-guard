@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Jellyfin.Plugin.TranscodeGuard.Browser;
 
@@ -13,6 +14,52 @@ public class JavaScriptInjectorBridgeTests
         "plugin-id",
         "Transcode Guard",
         "1.0.0.0");
+
+    // Jellyfin loads each plugin into its own load context, so the injector is found by its
+    // assembly name wherever it is. A stand-in Assembly keeps this from loading anything that
+    // the "not loaded" tests would then see.
+    [Fact]
+    public void FindPluginInterface_FindsTheInjectorByNameInAnyCase()
+    {
+        var injector = new NamedAssembly("JELLYFIN.PLUGIN.JAVASCRIPTINJECTOR", typeof(AcceptingInjector));
+
+        var found = JavaScriptInjectorBridge.FindPluginInterface([typeof(object).Assembly, injector]);
+
+        Assert.Same(typeof(AcceptingInjector), found);
+        Assert.Equal(JavaScriptInjectorBridge.PluginInterfaceTypeName, injector.RequestedType);
+    }
+
+    [Fact]
+    public void FindPluginInterface_SkipsAnAssemblyWithTheNameButNoPluginInterface()
+    {
+        var incomplete = new NamedAssembly(JavaScriptInjectorBridge.InjectorAssemblyName, null);
+        var injector = new NamedAssembly(JavaScriptInjectorBridge.InjectorAssemblyName, typeof(AcceptingInjector));
+
+        Assert.Null(JavaScriptInjectorBridge.FindPluginInterface([incomplete]));
+        Assert.Same(typeof(AcceptingInjector), JavaScriptInjectorBridge.FindPluginInterface([incomplete, injector]));
+    }
+
+    [Fact]
+    public void FindPluginInterface_IgnoresOtherAssemblies()
+    {
+        var other = new NamedAssembly("Jellyfin.Plugin.SomethingElse", typeof(AcceptingInjector));
+
+        Assert.Null(JavaScriptInjectorBridge.FindPluginInterface([other]));
+        Assert.Null(other.RequestedType);
+    }
+
+    private sealed class NamedAssembly(string name, Type? pluginInterface) : Assembly
+    {
+        public string? RequestedType { get; private set; }
+
+        public override AssemblyName GetName() => new(name);
+
+        public override Type? GetType(string name, bool throwOnError)
+        {
+            RequestedType = name;
+            return pluginInterface;
+        }
+    }
 
     [Fact]
     public void LocatePluginInterface_FindsNothingWhenTheInjectorIsNotLoaded()

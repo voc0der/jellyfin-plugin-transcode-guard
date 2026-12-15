@@ -293,3 +293,123 @@ public sealed class PluginTests : IDisposable
         Assert.Null(Record.Exception(_plugin.OnUninstalling));
     }
 }
+
+/// <summary>
+/// The timer's tick around <see cref="PausedTranscodeReaper.RunOnceAsync"/>: it reads the live
+/// settings, never overlaps itself, and never lets a failure stop the next tick.
+/// </summary>
+[Collection(PlaybackMonitorCollection.Name)]
+public sealed class PausedTranscodeReaperTickTests : IDisposable
+{
+    private readonly Plugin? _previousPlugin = Plugin.Instance;
+    private readonly string _root = Directory.CreateTempSubdirectory("transcode-guard-reaper-").FullName;
+    private readonly ListLogger<PausedTranscodeReaper> _logger = new();
+    private int _sessionReads;
+
+    public void Dispose()
+    {
+        typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, _previousPlugin);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private void LoadPlugin()
+    {
+        var plugin = new Plugin(new TestApplicationPaths(_root), new PlaybackConfigurationSerializer());
+        plugin.Configuration.EnablePausedTranscodeReaper = true;
+    }
+
+    private PausedTranscodeReaper Reaper(Func<IEnumerable<SessionInfo>> sessions)
+        => new(() =>
+        {
+            Interlocked.Increment(ref _sessionReads);
+            return sessions();
+        }, (_, _) => Task.CompletedTask, null, new RecordingClientMessageService(), _logger);
+
+    [Fact]
+    public async Task ATickBeforeThePluginHasLoaded_DoesNothing()
+    {
+        typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, null);
+        using var reaper = Reaper(() => []);
+
+        await reaper.RunTickAsync();
+
+        Assert.Equal(0, _sessionReads);
+    }
+
+    [Fact]
+    public async Task ATickThatFails_IsLogged_AndTheNextTickStillRuns()
+    {
+        LoadPlugin();
+        using var reaper = Reaper(() => throw new InvalidOperationException("session table busy"));
+
+        await reaper.RunTickAsync();
+        reaper.OnTick(null);
+        await WaitFor(() => Volatile.Read(ref _sessionReads) == 2);
+
+        Assert.Contains(_logger.Entries.ToArray(), entry => entry.Level == LogLevel.Error
+            && entry.Message.Contains("Error reaping paused transcodes", StringComparison.Ordinal));
+    }
+
+    // Two passes over the same session would send the stop command twice.
+    [Fact]
+    public async Task ATickStillRunning_SkipsTheNextOne()
+    {
+        LoadPlugin();
+        var release = new TaskCompletionSource();
+        using var reaper = Reaper(() =>
+        {
+            release.Task.Wait(TimeSpan.FromSeconds(5));
+            return [];
+        });
+
+        // The timer calls OnTick on a pool thread; the first tick holds that thread here.
+        var first = Task.Run(() => reaper.OnTick(null), TestContext.Current.CancellationToken);
+        await WaitFor(() => Volatile.Read(ref _sessionReads) == 1);
+        reaper.OnTick(null);
+        release.SetResult();
+        await first;
+
+        Assert.Equal(1, Volatile.Read(ref _sessionReads));
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200 && !condition(); attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
+    }
+}
+
+/// <summary>
+/// The constructors Jellyfin's container calls read the live settings from the plugin. Before
+/// the plugin has loaded there are none, and every guard stands aside.
+/// </summary>
+[Collection(PlaybackMonitorCollection.Name)]
+public sealed class GuardsBeforeThePluginLoadsTests : IDisposable
+{
+    private readonly Plugin? _previousPlugin = Plugin.Instance;
+
+    public GuardsBeforeThePluginLoadsTests()
+        => typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, null);
+
+    public void Dispose() => typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, _previousPlugin);
+
+    [Fact]
+    public async Task EveryGuardAdmitsWhileThereAreNoSettings()
+    {
+        using var store = new TestEventStore();
+        var messages = new RecordingClientMessageService();
+        var request = new Limits.TranscodeLimitRequest { UserId = Guid.NewGuid(), ItemId = Guid.NewGuid(), DeviceId = "device-1", IsVideoRequest = true, OutputVideoCodec = "h264" };
+
+        var limit = new Limits.TranscodeLimitGuard(store.Store, messages, NullLogger<Limits.TranscodeLimitGuard>.Instance, null!);
+        var concurrent = new Limits.ConcurrentTranscodeGuard(messages, NullLogger<Limits.ConcurrentTranscodeGuard>.Instance);
+        var gpu = new Gpu.GpuResourceGuard(FakeGpuMemoryProvider.WithFreeMiB(1), messages, NullLogger<Gpu.GpuResourceGuard>.Instance);
+
+        Assert.True((await limit.AssessAsync(request, CancellationToken.None)).IsAdmitted);
+        Assert.True((await concurrent.AssessAsync(request, CancellationToken.None)).IsAdmitted);
+        Assert.True((await gpu.TryReserveAsync(new Gpu.GpuTranscodeRequest { IsVideoRequest = true, OutputVideoCodec = "av1", CommandLineArguments = "-hwaccel cuda -i in.mkv -c:v av1_nvenc out.ts" }, CancellationToken.None)).IsAdmitted);
+    }
+}

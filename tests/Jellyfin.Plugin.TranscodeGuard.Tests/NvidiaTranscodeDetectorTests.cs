@@ -125,6 +125,36 @@ public class NvidiaTranscodeDetectorTests
     }
 
     [Fact]
+    public void Analyze_ReportsEachPartOfACudaPipeline()
+    {
+        var features = NvidiaTranscodeDetector.Analyze(
+            "-init_hw_device cuda=cu:1,primary_ctx=1 -hwaccel cuda -hwaccel_output_format cuda -i in.mkv "
+            + "-vf \"scale_cuda=w=1280:h=720\" -codec:v:0 h264_nvenc out.ts");
+
+        Assert.True(features.UsesGpu);
+        Assert.True(features.UsesDecoder);
+        Assert.True(features.UsesEncoder);
+        Assert.True(features.UsesFilters);
+        Assert.True(features.UsesScaling);
+        Assert.Equal(1, features.GpuIndex);
+    }
+
+    // An escaped comma belongs to the value around it, so a filter name inside a value is not a
+    // filter; and a label that is never closed ends the filter it starts.
+    [Fact]
+    public void Analyze_ReadsFilterGraphsWithEscapedValuesAndBrokenLabels()
+    {
+        var escaped = NvidiaTranscodeDetector.Analyze(
+            "-hwaccel cuda -i in.mkv -vf \"drawtext=text=tonemap_cuda\\,scale_cuda\" -c:v h264_nvenc out.ts");
+        var broken = NvidiaTranscodeDetector.Analyze(
+            "-hwaccel cuda -i in.mkv -filter_complex \"[0:v]scale_cuda=w=1280:h=720[v];[unclosed\" -c:v h264_nvenc out.ts");
+
+        Assert.False(escaped.UsesTonemap);
+        Assert.False(escaped.UsesScaling);
+        Assert.True(broken.UsesScaling);
+    }
+
+    [Fact]
     public void Tokenize_KeepsQuotedValuesTogetherAndStripsQuotes()
     {
         var tokens = NvidiaTranscodeDetector.Tokenize("-i \"/media/Some Movie.mkv\" -vf \"a=1,b=2\" -y");

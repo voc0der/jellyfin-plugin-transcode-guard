@@ -96,7 +96,7 @@ public sealed class PausedTranscodeReaper : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
-    private void OnTick(object? state)
+    internal void OnTick(object? state)
     {
         // A tick that outlives its interval must not overlap the next one: two passes over the
         // same session would send the stop command twice.
@@ -108,7 +108,7 @@ public sealed class PausedTranscodeReaper : IHostedService, IDisposable
         _ = RunTickAsync();
     }
 
-    private async Task RunTickAsync()
+    internal async Task RunTickAsync()
     {
         try
         {
