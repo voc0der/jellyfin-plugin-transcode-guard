@@ -452,51 +452,40 @@ public class PlaybackMonitor : IHostedService
 
         // Only record a credit if the user has had at least one bad transcode recently.
         // This keeps events.json from growing rapidly for users who already direct play everything.
-        try
+        // Fire-and-forget: GetUserNagStatusAsync takes a lock and reads the file.
+        _ = Task.Run(async () =>
         {
-            // Fire-and-forget: GetUserNagStatusAsync takes a lock and reads the file.
-            _ = Task.Run(async () =>
+            var status = await _eventStore.GetUserNagStatusAsync(
+                session.UserId.ToString(),
+                30,
+                e => TranscodeGuardRules.IsStoredEventAllowed(e, config)).ConfigureAwait(false);
+
+            if (!status.LastBadTranscodeUtc.HasValue)
             {
-                var status = await _eventStore.GetUserNagStatusAsync(
-                    session.UserId.ToString(),
-                    30,
-                    e => TranscodeGuardRules.IsStoredEventAllowed(e, config)).ConfigureAwait(false);
+                return;
+            }
 
-                if (!status.LastBadTranscodeUtc.HasValue)
-                {
-                    return;
-                }
+            // If they already have an improvement credit after their most recent bad transcode, don't add another.
+            if (status.HasImprovementCredit)
+            {
+                return;
+            }
 
-                // If they already have an improvement credit after their most recent bad transcode, don't add another.
-                if (status.HasImprovementCredit)
-                {
-                    return;
-                }
+            var creditEvent = new TranscodeEvent
+            {
+                UserId = session.UserId.ToString(),
+                UserName = session.UserName ?? "Unknown",
+                ItemId = session.NowPlayingItem.Id.ToString(),
+                ItemName = session.NowPlayingItem.Name ?? "Unknown",
+                Timestamp = DateTime.UtcNow,
+                Reasons = 0,
+                Client = session.Client ?? "Unknown",
+                IsLiveTv = TranscodeGuardRules.IsLiveTvItem(session.NowPlayingItem),
+                Kind = NagEventKind.ImprovementCredit
+            };
 
-                var creditEvent = new TranscodeEvent
-                {
-                    UserId = session.UserId.ToString(),
-                    UserName = session.UserName ?? "Unknown",
-                    ItemId = session.NowPlayingItem.Id.ToString(),
-                    ItemName = session.NowPlayingItem.Name ?? "Unknown",
-                    Timestamp = DateTime.UtcNow,
-                    Reasons = 0,
-                    Client = session.Client ?? "Unknown",
-                    IsLiveTv = TranscodeGuardRules.IsLiveTvItem(session.NowPlayingItem),
-                    Kind = NagEventKind.ImprovementCredit
-                };
-
-                _eventStore.AddEvent(creditEvent);
-            });
-        }
-        catch (ObjectDisposedException ex)
-        {
-            _logger.LogDebug(ex, "Skipping improvement credit task because monitor is disposing");
-        }
-        catch (TaskSchedulerException ex)
-        {
-            _logger.LogDebug(ex, "Unable to queue improvement credit task");
-        }
+            _eventStore.AddEvent(creditEvent);
+        });
     }
 
     private async void OnSessionControllerConnected(object? sender, SessionEventArgs e)
