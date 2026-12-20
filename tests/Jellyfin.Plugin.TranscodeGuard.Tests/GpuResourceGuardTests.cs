@@ -97,6 +97,102 @@ public class GpuResourceGuardTests
         return request;
     }
 
+    // The viewer only hears "try again" when trying again can work: the server is on its way up,
+    // and this transcode may run there.
+    [Theory]
+    [InlineData("h264_nvenc", true, "Warming up", "Give it a minute.")]
+    [InlineData("av1_nvenc", true, "Busy", "Not now.")]
+    [InlineData("h264_nvenc", false, "Busy", "Not now.")]
+    [InlineData("h264_nvenc", true, "Almost ready", "Additional resources are waking up for this video. Please try it again in a minute.")]
+    public async Task ARefusalWhileAnOverflowServerWakesSaysToTryAgain(string encoder, bool wake, string expectedHeader, string expectedText)
+    {
+        var isBlank = expectedHeader == "Almost ready";
+        var config = new PluginConfiguration
+        {
+            EnableGpuResourceGuard = true,
+            GpuGuardDeniedHeader = "Busy",
+            GpuGuardDeniedMessage = "Not now.",
+            EnableGpuOverflow = true,
+            WakeOverflowServers = wake,
+            OverflowWakingHeader = isBlank ? " " : "Warming up",
+            OverflowWakingMessage = isBlank ? string.Empty : "Give it a minute.",
+            OverflowGpus = [new OverflowGpu { ClientPath = "/foip/ffmpeg", StatsAddress = "gpu.example:5051" }]
+        };
+        using var store = new TestOverflowServerStore();
+        store.Open().Remember("gpu.example:5051", ["0a:1b:2c:3d:4e:5f"]);
+        var servers = new OverflowServers(new FakeOverflowGpuReader(), new FakeWakeOnLan(), store.Open(), NullLogger<OverflowServers>.Instance);
+        var messages = new RecordingClientMessageService();
+        var userId = Guid.NewGuid();
+        messages.AddSession(TestSessions.Create("session-1", "device-1", userId));
+        var guard = new GpuResourceGuard(
+            FakeGpuMemoryProvider.WithFreeMiB(100),
+            messages,
+            NullLogger<GpuResourceGuard>.Instance,
+            () => config,
+            new GpuOverflow(servers, new FakeOverflowClientProbe(), GpuOverflowTests.InstalledRoute(), NullLogger<GpuOverflow>.Instance));
+        await servers.PrepareAsync(config);
+
+        var attempt = await guard.TryReserveAsync(
+            new GpuTranscodeRequest
+            {
+                IsVideoRequest = true,
+                OutputVideoCodec = "h264",
+                SourceCodec = "hevc",
+                DeviceId = "device-1",
+                UserId = userId,
+                OutputPath = "/transcodes/a.m3u8",
+                CommandLineArguments = $"-init_hw_device cuda=cu:0 -hwaccel cuda -i file:/media/movie.mkv -codec:v:0 {encoder} out.m3u8"
+            },
+            CancellationToken.None);
+
+        Assert.False(attempt.IsAdmitted);
+        var command = Assert.Single(messages.SentMessages).Command;
+        Assert.Equal((expectedHeader, expectedText), (command.Header, command.Text));
+    }
+
+    // Waking takes longer than a player waits, so it starts while this GPU still has room for the
+    // job at hand but not for another heavy one.
+    [Theory]
+    [InlineData(8000, 0)]
+    [InlineData(2000, 1)]
+    public async Task AnOverflowServerIsWokenBeforeThisGpuIsFull(int freeMiB, int expectedReads)
+    {
+        var config = new PluginConfiguration
+        {
+            EnableGpuResourceGuard = true,
+            EnableGpuOverflow = true,
+            OverflowGpus = [new OverflowGpu { ClientPath = "/foip/ffmpeg", StatsAddress = "gpu.example:5051" }]
+        };
+        using var store = new TestOverflowServerStore();
+        var reader = new FakeOverflowGpuReader(new OverflowGpuReading(0, 11164, 0));
+        var servers = new OverflowServers(reader, new FakeWakeOnLan(), store.Open(), NullLogger<OverflowServers>.Instance);
+        var guard = new GpuResourceGuard(
+            FakeGpuMemoryProvider.WithFreeMiB(freeMiB),
+            new RecordingClientMessageService(),
+            NullLogger<GpuResourceGuard>.Instance,
+            () => config,
+            new GpuOverflow(servers, new FakeOverflowClientProbe(), GpuOverflowTests.InstalledRoute(), NullLogger<GpuOverflow>.Instance));
+        var request = new GpuTranscodeRequest
+        {
+            IsVideoRequest = true,
+            OutputVideoCodec = "h264",
+            SourceCodec = "hevc",
+            SourceWidth = 3840,
+            SourceHeight = 2160,
+            SourceBitDepth = 10,
+            OutputPath = "/transcodes/a.m3u8",
+            CommandLineArguments = "-init_hw_device cuda=cu:0 -hwaccel cuda -i file:/media/movie.mkv -codec:v:0 h264_nvenc out.m3u8"
+        };
+
+        Assert.True(await guard.IsAdmittedAsync(request, CancellationToken.None));
+        Assert.Equal(0, reader.ReadCount);
+
+        var attempt = await guard.TryReserveAsync(request, CancellationToken.None);
+        Assert.True(attempt.IsAdmitted);
+        Assert.Null(attempt.Placement);
+        Assert.Equal(expectedReads, reader.ReadCount);
+    }
+
     [Fact]
     public async Task IsAdmittedAsync_GuardDisabled_AllowsWithoutQueryingTheGpu()
     {

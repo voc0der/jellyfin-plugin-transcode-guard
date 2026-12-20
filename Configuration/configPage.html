@@ -528,6 +528,56 @@
                                 </label>
                                 <div class="fieldDescription checkboxFieldDescription">Sends each refusal notice three times, 3 seconds apart, with a 4-second timeout to improve visibility on clients that dismiss Jellyfin messages quickly.</div>
                             </div>
+
+                            <h3>Overflow GPUs</h3>
+                            <div class="fieldDescription" style="margin-bottom: 12px;">
+                                Sends a transcode that does not fit here to a GPU in another server instead of refusing
+                                it. Each GPU is reached through its own copy of the
+                                <a is="emby-linkbutton" class="button-link" href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/blob/main/docs/gpu-overflow.md" target="_blank" rel="noopener noreferrer">ffmpeg-over-ip client</a>.
+                                Only H.264 and HEVC output is sent; AV1 always stays on this server.
+                            </div>
+
+                            <div class="checkboxContainer checkboxContainer-withDescription">
+                                <label>
+                                    <input type="checkbox" is="emby-checkbox" id="chkEnableGpuOverflow" name="chkEnableGpuOverflow" />
+                                    <span>Use overflow GPUs</span>
+                                </label>
+                                <div class="fieldDescription checkboxFieldDescription">Off by default. When no overflow GPU can take a transcode, it is refused as usual.</div>
+                            </div>
+
+                            <div id="gpuOverflowOptions" data-feature-switch="chkEnableGpuOverflow" style="display: none;">
+                                <div id="overflowGpuList"></div>
+                                <button is="emby-button" type="button" id="btnAddOverflowGpu" class="raised">
+                                    <span>Add GPU</span>
+                                </button>
+                                <div class="fieldDescription" style="margin-bottom: 12px;">Tried from top to bottom. The first GPU with room takes the transcode.</div>
+
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input type="checkbox" is="emby-checkbox" id="chkWakeOverflowServers" name="chkWakeOverflowServers" />
+                                        <span>Wake sleeping servers</span>
+                                    </label>
+                                    <div class="fieldDescription checkboxFieldDescription">Sends a Wake-on-LAN packet to a server that does not answer, as soon as this one is nearly full. Its network address is learned the first time it answers.</div>
+                                </div>
+
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowWakeAddress">Wake address:</label>
+                                    <input type="text" id="txtOverflowWakeAddress" name="txtOverflowWakeAddress" class="emby-input" placeholder="The server's own address" />
+                                    <div class="fieldDescription">Optional. Where to send the Wake-on-LAN packet, if not to the server's own address. Needed when Jellyfin runs in a container, or when another network card wakes the server.</div>
+                                </div>
+
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowWakingHeader">Waking Title:</label>
+                                    <input type="text" id="txtOverflowWakingHeader" name="txtOverflowWakingHeader" class="emby-input" />
+                                    <div class="fieldDescription">Replaces the refusal title while a server that could take the transcode is waking.</div>
+                                </div>
+
+                                <div class="selectContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowWakingMessage">Waking Message:</label>
+                                    <textarea id="txtOverflowWakingMessage" name="txtOverflowWakingMessage" rows="3" class="emby-input"></textarea>
+                                    <div class="fieldDescription">Replaces the refusal message for up to 3 minutes after the first Wake-on-LAN packet. Tell the viewer to try the video again.</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1202,9 +1252,15 @@
                     this.blocks().forEach(this.update, this);
                 },
 
+                // A feature can sit inside another one, and either switch hides the field.
                 isSwitchedOff: function(element) {
-                    var block = element.closest('[data-feature-switch]');
-                    return !!block && !this.isOn(block);
+                    for (var block = element.closest('[data-feature-switch]'); block; block = block.parentElement.closest('[data-feature-switch]')) {
+                        if (!this.isOn(block)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
                 }
             };
 
@@ -1244,6 +1300,80 @@
                 // A saved 0 is a real value here, so it must not be treated as "unset".
                 numberOrDefault: function(value, fallback) {
                     return typeof value === 'number' && isFinite(value) && value >= 0 ? value : fallback;
+                }
+            };
+
+            // Renders one group of fields per overflow GPU, and reads them back in the same order.
+            var OverflowGpuSection = {
+                initialized: false,
+
+                init: function() {
+                    if (this.initialized) {
+                        return;
+                    }
+
+                    var section = this;
+                    document.getElementById('btnAddOverflowGpu').addEventListener('click', function() {
+                        section.render(section.read().concat([{ MaxTranscodes: 3 }]));
+                        section.rows()[section.rows().length - 1].querySelector('input').focus();
+                    });
+                    document.getElementById('overflowGpuList').addEventListener('click', function(e) {
+                        var button = e.target.closest('[data-overflow-remove]');
+                        if (button) {
+                            var gpus = section.read();
+                            gpus.splice(parseInt(button.getAttribute('data-overflow-remove'), 10), 1);
+                            section.render(gpus);
+                        }
+                    });
+                    this.initialized = true;
+                },
+
+                rows: function() {
+                    return Array.prototype.slice.call(document.querySelectorAll('#overflowGpuList [data-overflow-gpu]'));
+                },
+
+                fieldHtml: function(index, property, label, attributes, value, description) {
+                    var id = 'txtOverflowGpu' + property + '_' + index;
+                    return '<div class="inputContainer">'
+                        + '<label class="inputLabel inputLabelUnfocused" for="' + id + '">' + label + '</label>'
+                        + '<input id="' + id + '" class="emby-input" data-overflow-field="' + property + '" ' + attributes + ' value="' + escapeHtml(String(value)) + '" />'
+                        + '<div class="fieldDescription">' + description + '</div>'
+                        + '</div>';
+                },
+
+                render: function(gpus) {
+                    var section = this;
+                    document.getElementById('overflowGpuList').innerHTML = (Array.isArray(gpus) ? gpus : []).map(function(gpu, index) {
+                        return '<div data-overflow-gpu="' + index + '" style="padding: 14px; border-radius: 6px; border: 1px solid var(--jf-palette-divider, hsla(0, 0%, 100%, 0.12)); margin-bottom: 10px;">'
+                            + section.fieldHtml(index, 'Name', 'Name:', 'type="text" placeholder="GTX 1080 Ti"', gpu.Name || '', 'Used in the log.')
+                            + section.fieldHtml(index, 'ClientPath', 'Client path:', 'type="text" required placeholder="/config/foip/1080ti/ffmpeg"', gpu.ClientPath || '', 'The ffmpeg-over-ip client for this GPU, as the Jellyfin server sees it.')
+                            + section.fieldHtml(index, 'StatsAddress', 'Stats address:', 'type="text" required pattern="\\s*\\S+:[0-9]{1,5}\\s*" title="host:port" placeholder="192.168.1.20:5051"', gpu.StatsAddress || '', 'Where the other server reports its GPUs, as host:port. GPUs in the same server share it.')
+                            + section.fieldHtml(index, 'GpuIndex', 'GPU index:', 'type="number" required min="0" max="15"', GpuGuardSection.numberOrDefault(gpu.GpuIndex, 0), 'Its index in that report, which is the one nvidia-smi shows.')
+                            + section.fieldHtml(index, 'MaxTranscodes', 'Maximum transcodes:', 'type="number" required min="1" max="100"', gpu.MaxTranscodes || 3, 'How many it may run at once. Encoders run out of speed before memory, and then every stream stutters.')
+                            + '<button is="emby-button" type="button" class="raised" data-overflow-remove="' + index + '"><span>Remove</span></button>'
+                            + '</div>';
+                    }).join('');
+                },
+
+                read: function() {
+                    return this.rows().map(function(row) {
+                        var text = function(property) {
+                            return row.querySelector('[data-overflow-field="' + property + '"]').value.trim();
+                        };
+                        // Behind a switched-off feature a blank number is saved too, never as NaN.
+                        var number = function(property, minimum, fallback) {
+                            var parsed = parseInt(text(property), 10);
+                            return isNaN(parsed) || parsed < minimum ? fallback : parsed;
+                        };
+
+                        return {
+                            Name: text('Name'),
+                            ClientPath: text('ClientPath'),
+                            StatsAddress: text('StatsAddress'),
+                            GpuIndex: number('GpuIndex', 0, 0),
+                            MaxTranscodes: number('MaxTranscodes', 1, 3)
+                        };
+                    });
                 }
             };
 
@@ -1736,6 +1866,7 @@
                 UserExclusionManager.init();
                 MotdUserExclusionManager.init();
                 ConcurrentTranscodeLimitSection.init();
+                OverflowGpuSection.init();
                 PausedTranscodeUserExclusionManager.init();
                 PrerollUserExclusionManager.init();
                 ApiClient.getPluginConfiguration(TranscodeGuardConfig.pluginId).then(function (config) {
@@ -1792,6 +1923,12 @@
                     document.getElementById('txtGpuGuardDeniedHeader').value = config.GpuGuardDeniedHeader || '';
                     document.getElementById('txtGpuGuardDeniedMessage').value = config.GpuGuardDeniedMessage || '';
                     document.getElementById('chkUseStickyGpuGuardMessages').checked = config.UseStickyGpuGuardMessages === true;
+                    document.getElementById('chkEnableGpuOverflow').checked = config.EnableGpuOverflow === true;
+                    OverflowGpuSection.render(config.OverflowGpus);
+                    document.getElementById('chkWakeOverflowServers').checked = config.WakeOverflowServers === true;
+                    document.getElementById('txtOverflowWakeAddress').value = config.OverflowWakeAddress || '';
+                    document.getElementById('txtOverflowWakingHeader').value = config.OverflowWakingHeader || '';
+                    document.getElementById('txtOverflowWakingMessage').value = config.OverflowWakingMessage || '';
                     document.getElementById('chkEnablePausedTranscodeReaper').checked = config.EnablePausedTranscodeReaper === true;
                     document.getElementById('txtPausedTranscodeTimeoutMinutes').value = PausedReaperSection.numberOrDefault(config.PausedTranscodeTimeoutMinutes, 25);
                     document.getElementById('txtPausedTranscodeWarningMinutes').value = PausedReaperSection.numberOrDefault(config.PausedTranscodeWarningMinutes, 2);
@@ -1883,6 +2020,12 @@
                     config.GpuGuardDeniedHeader = document.getElementById('txtGpuGuardDeniedHeader').value;
                     config.GpuGuardDeniedMessage = document.getElementById('txtGpuGuardDeniedMessage').value;
                     config.UseStickyGpuGuardMessages = document.getElementById('chkUseStickyGpuGuardMessages').checked;
+                    config.EnableGpuOverflow = document.getElementById('chkEnableGpuOverflow').checked;
+                    config.OverflowGpus = OverflowGpuSection.read();
+                    config.WakeOverflowServers = document.getElementById('chkWakeOverflowServers').checked;
+                    config.OverflowWakeAddress = document.getElementById('txtOverflowWakeAddress').value.trim();
+                    config.OverflowWakingHeader = document.getElementById('txtOverflowWakingHeader').value;
+                    config.OverflowWakingMessage = document.getElementById('txtOverflowWakingMessage').value;
                     config.EnablePausedTranscodeReaper = document.getElementById('chkEnablePausedTranscodeReaper').checked;
                     config.PausedTranscodeTimeoutMinutes = PausedReaperSection.readNumber('txtPausedTranscodeTimeoutMinutes', 25);
                     config.PausedTranscodeWarningMinutes = PausedReaperSection.readNumber('txtPausedTranscodeWarningMinutes', 2);

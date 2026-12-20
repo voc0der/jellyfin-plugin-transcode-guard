@@ -47,11 +47,14 @@ public sealed class GpuResourceGuard
 
     private const string DefaultDeniedHeader = "Transcoding unavailable";
     private const string DefaultDeniedMessage = "GPU resources are currently busy. Please try again later or use Direct Play.";
+    private const string DefaultWakingHeader = "Almost ready";
+    private const string DefaultWakingMessage = "Additional resources are waking up for this video. Please try it again in a minute.";
 
     private readonly IGpuMemoryProvider _gpuMemoryProvider;
     private readonly IClientMessageService _clientMessageService;
     private readonly ILogger<GpuResourceGuard> _logger;
     private readonly Func<PluginConfiguration?> _configurationAccessor;
+    private readonly GpuOverflow? _overflow;
 
     private readonly Dictionary<string, DateTimeOffset> _lastRefusalUtc = new(StringComparer.Ordinal);
     private readonly Dictionary<string, InFlightReservation> _inFlightReservations = new(StringComparer.Ordinal);
@@ -65,8 +68,9 @@ public sealed class GpuResourceGuard
     public GpuResourceGuard(
         IGpuMemoryProvider gpuMemoryProvider,
         IClientMessageService clientMessageService,
-        ILogger<GpuResourceGuard> logger)
-        : this(gpuMemoryProvider, clientMessageService, logger, () => Plugin.Instance?.Configuration)
+        ILogger<GpuResourceGuard> logger,
+        GpuOverflow? overflow = null)
+        : this(gpuMemoryProvider, clientMessageService, logger, () => Plugin.Instance?.Configuration, overflow)
     {
     }
 
@@ -74,14 +78,16 @@ public sealed class GpuResourceGuard
         IGpuMemoryProvider gpuMemoryProvider,
         IClientMessageService clientMessageService,
         ILogger<GpuResourceGuard> logger,
-        Func<PluginConfiguration?> configurationAccessor)
+        Func<PluginConfiguration?> configurationAccessor,
+        GpuOverflow? overflow = null)
         : this(
             gpuMemoryProvider,
             clientMessageService,
             logger,
             configurationAccessor,
             DefaultNotificationQuietPeriod,
-            () => DateTimeOffset.UtcNow)
+            () => DateTimeOffset.UtcNow,
+            overflow)
     {
     }
 
@@ -91,7 +97,8 @@ public sealed class GpuResourceGuard
         ILogger<GpuResourceGuard> logger,
         Func<PluginConfiguration?> configurationAccessor,
         TimeSpan notificationQuietPeriod,
-        Func<DateTimeOffset> clock)
+        Func<DateTimeOffset> clock,
+        GpuOverflow? overflow = null)
     {
         _gpuMemoryProvider = gpuMemoryProvider;
         _clientMessageService = clientMessageService;
@@ -99,6 +106,7 @@ public sealed class GpuResourceGuard
         _configurationAccessor = configurationAccessor;
         _notificationQuietPeriod = notificationQuietPeriod;
         _clock = clock;
+        _overflow = overflow;
     }
 
     /// <summary>
@@ -153,6 +161,14 @@ public sealed class GpuResourceGuard
         GpuMemoryQueryResult? memory = null;
         GpuAdmissionOutcome outcome;
         GpuAdmissionReservation? reservation = null;
+
+        // Only a real launch may take an overflow GPU's place, and only a job this guard judges.
+        var overflow = reserveInFlight && GpuAdmissionPolicy.RequiresGpuQuery(config, requiresGpu) ? _overflow : null;
+        if (overflow != null
+            && await overflow.TryReturnAsync(config, request, estimate.BudgetMiB, cancellationToken).ConfigureAwait(false) is { } returned)
+        {
+            return new GpuAdmissionAttempt(true, null, returned);
+        }
 
         if (!GpuAdmissionPolicy.RequiresGpuQuery(config, requiresGpu))
         {
@@ -257,7 +273,21 @@ public sealed class GpuResourceGuard
                     outcome));
             }
 
+            overflow?.Forget(request.OutputPath);
+            if (overflow != null
+                && memory is { Success: true } reading
+                && reading.FreeMiB - decisionJobBudgetMiB - inFlightBudgetMiB < GpuVramEstimator.UnknownSourceFloorMiB)
+            {
+                _ = overflow.PrepareAsync(config);
+            }
+
             return new GpuAdmissionAttempt(true, reservation);
+        }
+
+        if (overflow != null
+            && await overflow.TryPlaceAsync(config, request, estimate.BudgetMiB, cancellationToken).ConfigureAwait(false) is { } placement)
+        {
+            return new GpuAdmissionAttempt(true, null, placement);
         }
 
         // The decision is made. Everything past this point is notification and logging, and none
@@ -273,6 +303,7 @@ public sealed class GpuResourceGuard
                 estimate,
                 inFlightBudgetMiB,
                 gpuIndex,
+                overflow?.IsWaking(config, request) == true,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -318,6 +349,7 @@ public sealed class GpuResourceGuard
         GpuVramEstimate estimate,
         int inFlightBudgetMiB,
         int gpuIndex,
+        bool overflowIsWaking,
         CancellationToken cancellationToken)
     {
         var session = _clientMessageService.ResolveSession(request.DeviceId, request.UserId, request.ItemId);
@@ -362,8 +394,12 @@ public sealed class GpuResourceGuard
         }
 
         // An admin who blanks these fields should still get a usable popup.
-        var header = Fallback(config.GpuGuardDeniedHeader, DefaultDeniedHeader);
-        var text = Fallback(config.GpuGuardDeniedMessage, DefaultDeniedMessage);
+        var header = overflowIsWaking
+            ? Fallback(config.OverflowWakingHeader, DefaultWakingHeader)
+            : Fallback(config.GpuGuardDeniedHeader, DefaultDeniedHeader);
+        var text = overflowIsWaking
+            ? Fallback(config.OverflowWakingMessage, DefaultWakingMessage)
+            : Fallback(config.GpuGuardDeniedMessage, DefaultDeniedMessage);
 
         // Delivery is best effort. A client that cannot show a popup is still refused.
         await _clientMessageService.SendMessageAsync(

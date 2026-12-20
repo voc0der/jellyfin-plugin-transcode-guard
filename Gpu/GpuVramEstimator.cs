@@ -45,7 +45,8 @@ internal static class GpuVramEstimator
     // Unknown source metadata is charged the heaviest shape that has actually been measured - 4K
     // 10-bit with tone mapping - and no more. Charging an unmeasured job above every measured one
     // is how the padding got in.
-    private const int UnknownSourceFloorMiB = UltraHd10BitBudgetMiB + UltraHdTonemapSurchargeMiB;
+    // Also what "room for one more heavy job" means to the overflow.
+    internal const int UnknownSourceFloorMiB = UltraHd10BitBudgetMiB + UltraHdTonemapSurchargeMiB;
 
     /// <summary>
     /// Budgets VRAM for a job from Jellyfin's completed transcode description.

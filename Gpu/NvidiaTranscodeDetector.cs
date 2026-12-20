@@ -176,7 +176,12 @@ internal static class NvidiaTranscodeDetector
         return tokens;
     }
 
-    private static bool IsVideoCodecFlag(string flag)
+    /// <summary>
+    /// Returns true for a flag that names a video codec, with or without a stream qualifier.
+    /// </summary>
+    /// <param name="flag">The FFmpeg flag.</param>
+    /// <returns>True for "-c:v", "-codec:v:0" and their spellings.</returns>
+    internal static bool IsVideoCodecFlag(string flag)
     {
         // Matches "-c:v" as well as the stream-qualified "-codec:v:0".
         return VideoCodecFlagPrefixes.Any(prefix =>

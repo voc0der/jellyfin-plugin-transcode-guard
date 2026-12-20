@@ -47,6 +47,30 @@ public class PluginConfigurationCompatibilityTests
     }
 
     [Fact]
+    public void OverflowGpusAreOptIn_AndKeepTheirOrderThroughXml()
+    {
+        Assert.False(new PluginConfiguration().EnableGpuOverflow);
+        Assert.Empty(new PluginConfiguration().OverflowGpus);
+        var serializer = new XmlSerializer(typeof(PluginConfiguration));
+
+        using var writer = new StringWriter();
+        serializer.Serialize(writer, new PluginConfiguration
+        {
+            WakeOverflowServers = false,
+            OverflowGpus =
+            [
+                new OverflowGpu { Name = "GTX 1080 Ti", ClientPath = "/config/foip/1080ti/ffmpeg", StatsAddress = "192.0.2.10:5051" },
+                new OverflowGpu { Name = "P2200", ClientPath = "/config/foip/p2200/ffmpeg", StatsAddress = "192.0.2.10:5051", GpuIndex = 1, MaxTranscodes = 2 }
+            ]
+        });
+        using var reader = new StringReader(writer.ToString());
+        var config = Assert.IsType<PluginConfiguration>(serializer.Deserialize(reader));
+
+        Assert.False(config.WakeOverflowServers);
+        Assert.Equal(["GTX 1080 Ti 0 3", "P2200 1 2"], config.OverflowGpus.Select(gpu => $"{gpu.Name} {gpu.GpuIndex} {gpu.MaxTranscodes}"));
+    }
+
+    [Fact]
     public void LegacyGpuThresholdElementDoesNotBreakConfigurationLoading()
     {
         const string LegacyXml = """

@@ -366,6 +366,37 @@ its timer.
 A refused stream returns HTTP 403 and starts no process. Free some VRAM and the
 next attempt works, with no setting change or restart.
 
+### Overflow GPUs
+
+Instead of refusing a transcode that doesn't fit, send it to a GPU in another
+server. FFmpeg runs there through
+[ffmpeg-over-ip](https://github.com/steelbrain/ffmpeg-over-ip), and the files
+stay here. [Setup guide](docs/gpu-overflow.md).
+
+| Setting | Does | Default |
+| --- | --- | --- |
+| Use overflow GPUs | Offers them every transcode the guard would refuse | Off |
+| Client path | That GPU's own copy of the ffmpeg-over-ip client | — |
+| Stats address / GPU index | Where the other server reports its GPUs, and which one this is | — |
+| Maximum transcodes | How many it may run at once, whoever started them | 3 |
+| Wake sleeping servers | Sends Wake-on-LAN to one that doesn't answer | On |
+| Wake address | Where that packet goes, when not to the server's own address. [Needed in a container](docs/gpu-overflow.md#waking-the-server) | blank |
+| Waking Title / Waking Message | The popup while one is waking, in place of the refusal's | "Almost ready" |
+
+**This one fails closed.** A GPU that can't be read, is at its maximum, or might
+not run the job isn't used, and the transcode is refused as usual. Only H.264 and
+HEVC output is sent.
+
+**A stream stays where it started.** A seek starts a new FFmpeg job, and it goes
+back to the same GPU while that has room. If the GPU is lost, the stream carries
+on at the next one.
+
+**Waking starts early.** Once this server has less room left than one heavy 4K HDR
+transcode, sleeping servers are woken, so they are up by the time they're needed.
+A viewer who is too early is asked to try the video again in a minute, for up to
+three minutes. After that, or when their transcode couldn't go there anyway, they
+get the usual refusal.
+
 ---
 
 ## Message of the Day

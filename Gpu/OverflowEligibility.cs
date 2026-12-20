@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+
+namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
+
+/// <summary>
+/// Decides whether an FFmpeg command built for this server's GPU can run unchanged on another one.
+/// </summary>
+/// <remarks>
+/// Jellyfin builds one command for one encoder, and that command is not rewritten. What any NVENC
+/// GPU from Pascal on can do is allowed, and everything else stays here: a job sent to a GPU that
+/// cannot run it fails in front of the viewer, where a refusal would have told them why.
+/// </remarks>
+internal static class OverflowEligibility
+{
+    /// <summary>
+    /// Explains why a transcode has to stay on this server.
+    /// </summary>
+    /// <param name="request">The pending transcode.</param>
+    /// <returns>The reason, or null when it can run elsewhere.</returns>
+    internal static string? ExplainIneligible(GpuTranscodeRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var arguments = request.CommandLineArguments ?? string.Empty;
+        var features = NvidiaTranscodeDetector.Analyze(arguments);
+
+        // The command names its GPU by index, and each overflow GPU is the only one its
+        // ffmpeg-over-ip server can see, so it is always index 0 there.
+        if (features.HasConflictingGpuIndices || features.GpuIndex > 0)
+        {
+            return "the command selects a GPU other than index 0";
+        }
+
+        if (string.Equals(request.SourceCodec, "av1", StringComparison.OrdinalIgnoreCase))
+        {
+            return "the source is AV1";
+        }
+
+        var pixelFormat = request.SourcePixelFormat ?? string.Empty;
+        if (pixelFormat.Contains("422", StringComparison.Ordinal)
+            || pixelFormat.Contains("444", StringComparison.Ordinal))
+        {
+            return "the source is " + pixelFormat;
+        }
+
+        return ExplainIneligible(NvidiaTranscodeDetector.Tokenize(arguments));
+    }
+
+    private static string? ExplainIneligible(List<string> tokens)
+    {
+        var hasEncoder = false;
+        for (var i = 0; i + 1 < tokens.Count; i++)
+        {
+            var value = tokens[i + 1];
+
+            if (tokens[i] == "-i")
+            {
+                // ffmpeg-over-ip carries files back to this server. Anything else is opened from
+                // the other one, where Jellyfin's own addresses and credentials may mean nothing.
+                if (!IsLocalFile(value))
+                {
+                    return "the input is not a file on this server";
+                }
+            }
+            else if (NvidiaTranscodeDetector.IsVideoCodecFlag(tokens[i])
+                && !value.EndsWith("_cuvid", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.Equals(value, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(value, "hevc_nvenc", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "the video codec is " + value;
+                }
+
+                hasEncoder = true;
+            }
+        }
+
+        return hasEncoder ? null : "the command names no video encoder";
+    }
+
+    private static bool IsLocalFile(string input)
+        => input.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || input.StartsWith('/');
+}

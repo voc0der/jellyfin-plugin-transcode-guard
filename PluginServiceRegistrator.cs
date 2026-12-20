@@ -28,6 +28,13 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<IClientMessageService, ClientMessageService>();
         serviceCollection.AddSingleton<IGpuMemoryProvider, NvidiaSmiGpuMemoryProvider>();
+        serviceCollection.AddSingleton<IOverflowGpuReader, TcpOverflowGpuReader>();
+        serviceCollection.AddSingleton<IOverflowClientProbe, OverflowClientProbe>();
+        serviceCollection.AddSingleton<IWakeOnLan, WakeOnLan>();
+        serviceCollection.AddSingleton<OverflowServerStore>();
+        serviceCollection.AddSingleton<OverflowServers>();
+        serviceCollection.AddSingleton<EncoderRoute>();
+        serviceCollection.AddSingleton<GpuOverflow>();
         serviceCollection.AddSingleton<GpuResourceGuard>();
 
         // One store instance, so the reader in front of FFmpeg and the writer behind playback
@@ -96,7 +103,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         var replacement = new ServiceDescriptor(
             typeof(ITranscodeManager),
             provider => new GuardedTranscodeManager(
-                (ITranscodeManager)ActivatorUtilities.CreateInstance(provider, implementationType),
+                CreateInnerManager(provider, implementationType),
                 provider.GetRequiredService<GpuResourceGuard>(),
                 provider.GetRequiredService<TranscodeLimitGuard>(),
                 provider.GetRequiredService<ConcurrentTranscodeGuard>(),
@@ -106,5 +113,29 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         // Swap without an intermediate state in which nothing provides ITranscodeManager.
         serviceCollection.Remove(descriptor);
         serviceCollection.Add(replacement);
+    }
+
+    /// <summary>
+    /// Builds Jellyfin's own manager, with an encoder whose path the overflow can route per launch.
+    /// </summary>
+    private static ITranscodeManager CreateInnerManager(IServiceProvider provider, Type implementationType)
+    {
+        IMediaEncoder? routedEncoder = null;
+        try
+        {
+            routedEncoder = provider.GetService<EncoderRoute>()?.TryWrap(
+                implementationType,
+                provider.GetService<IMediaEncoder>());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The overflow then reports that it cannot be used. Transcoding on this server must
+            // not depend on it.
+            provider.GetService<ILogger<EncoderRoute>>()?.LogError(ex, "Overflow GPUs cannot be used on this Jellyfin version");
+        }
+
+        return (ITranscodeManager)(routedEncoder == null
+            ? ActivatorUtilities.CreateInstance(provider, implementationType)
+            : ActivatorUtilities.CreateInstance(provider, implementationType, routedEncoder));
     }
 }

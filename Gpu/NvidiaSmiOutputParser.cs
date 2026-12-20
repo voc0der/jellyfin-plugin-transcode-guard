@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -52,6 +53,37 @@ internal static class NvidiaSmiOutputParser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Reads an overflow server's reply: one <c>index, memory.free, memory.total,
+    /// encoder.stats.sessionCount, name</c> row per GPU, and one <c>mac, address</c> row per network card.
+    /// </summary>
+    /// <param name="output">The raw reply.</param>
+    /// <returns>The GPUs whose state could be read, without any reporting "[N/A]", and the network cards.</returns>
+    internal static OverflowServerReading ParseOverflowServer(string? output)
+    {
+        var readings = new List<OverflowGpuReading>();
+        var macAddresses = new List<string>();
+        foreach (var line in (output ?? string.Empty).Split('\n'))
+        {
+            var columns = line.Split(',');
+            if (columns.Length >= 4
+                && TryParseCount(columns[0], out var index)
+                && TryParseCount(columns[1], out var freeMiB)
+                && TryParseCount(columns[3], out var encoderSessions))
+            {
+                readings.Add(new OverflowGpuReading(index, freeMiB, encoderSessions));
+            }
+            else if (columns.Length == 2
+                && columns[0].Trim() == "mac"
+                && WakeOnLan.TryParseMac(columns[1], out _))
+            {
+                macAddresses.Add(columns[1].Trim());
+            }
+        }
+
+        return new OverflowServerReading(readings, macAddresses);
     }
 
     /// <summary>
@@ -125,4 +157,7 @@ internal static class NvidiaSmiOutputParser
         freeMiB = parsed;
         return true;
     }
+
+    private static bool TryParseCount(string value, out int count)
+        => int.TryParse(value.AsSpan().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out count);
 }
