@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.62",
+        "changelog": "## What's Changed\n\n- fix(gpu): log only known codec names from a player's request (7edeffc)\n- feat(gpu): choose which codecs each overflow GPU takes (4356a42)\n- feat(gpu): give each overflow GPU its own MAC and wake address (2bf0ec0)\n- chore(release): update the plugin catalogue for 1.0.1.61 (31f279d)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.61...1.0.1.62\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.62/Transcode_Guard_1.0.1.62.zip",
+        "checksum": "07c2a459f68d3d2a2b03ef7fd96c451c",
+        "timestamp": "2026-12-20T14:54:53Z"
+      },
+      {
         "version": "1.0.1.61",
         "changelog": "## What's Changed\n\n- feat(gpu): spread overflow transcodes over the GPUs (b82b8d8)\n- refactor(gpu): settle the CodeQL notes on the overflow (50df672)\n- feat(gpu): send transcodes that do not fit to GPUs in another server (8da2bda)\n- refactor(limits): share the check for a job that is still running (f411990)\n- refactor(gpu): run short commands outside the nvidia-smi provider (9fc90a2)\n- chore(release): update the plugin catalogue for 1.0.1.60 (cab4895)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.60...1.0.1.61\n",
         "targetAbi": "12.0.0.0",
