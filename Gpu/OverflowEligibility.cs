@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
@@ -15,6 +16,8 @@ namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 /// </remarks>
 internal static class OverflowEligibility
 {
+    private static readonly string[] KnownCodecs = ["av1", "hevc", "h265", "h264", "vp9", "vp8"];
+
     /// <summary>
     /// Explains why a transcode has to stay on this server.
     /// </summary>
@@ -66,6 +69,18 @@ internal static class OverflowEligibility
             "AV1" => gpu.AllowAv1,
             _ => false
         };
+
+    /// <summary>
+    /// Names the codecs a player sent, for the log. Only known names get there: the rest is whatever
+    /// the request contained, and could pass for log lines of its own.
+    /// </summary>
+    /// <param name="codecs">The codecs, as the player sent them.</param>
+    /// <returns>The known ones, separated by commas.</returns>
+    internal static string Describe(params string[] codecs)
+    {
+        var known = KnownCodecs.Where(name => codecs.Contains(name, StringComparer.OrdinalIgnoreCase)).ToArray();
+        return known.Length == 0 ? "unknown codecs" : string.Join(", ", known);
+    }
 
     private static string? ExplainIneligible(List<string> tokens, OverflowGpu gpu)
     {

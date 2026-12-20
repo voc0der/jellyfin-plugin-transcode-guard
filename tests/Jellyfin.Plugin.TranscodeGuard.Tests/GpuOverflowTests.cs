@@ -399,6 +399,13 @@ public class OverflowEligibilityTests
         Assert.Null(Explain(command, gpu: new OverflowGpu { AllowH264 = !h264, AllowHevc = !hevc, AllowAv1 = !av1 }));
     }
 
+    [Theory]
+    [InlineData("h264,AV1", "av1, h264")]
+    [InlineData("av1,x\n[ERR] forged", "av1")]
+    [InlineData("x", "unknown codecs")]
+    public void OnlyKnownCodecNamesReachTheLog(string accepted, string expected)
+        => Assert.Equal(expected, OverflowEligibility.Describe(accepted.Split(',')));
+
     [Fact]
     public void AGpuThatEncodesAv1AlsoDecodesIt()
         => Assert.Null(Explain(codec: "av1", gpu: new OverflowGpu { AllowAv1 = true }));

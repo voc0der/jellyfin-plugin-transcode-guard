@@ -179,15 +179,15 @@ public sealed class GpuResourceGuard
 
         if (preferred.Length == 0)
         {
-            _logger.LogInformation("GPU {GpuIndex} is nearly full, and no overflow GPU may take the codecs this player accepts: {Codecs}", config.GpuIndex, videoCodecs);
+            _logger.LogInformation("GPU {GpuIndex} is nearly full, and no overflow GPU may take the codecs this player accepts: {Codecs}", config.GpuIndex, OverflowEligibility.Describe(codecs));
             return null;
         }
 
         _logger.LogInformation(
             "GPU {GpuIndex} is nearly full: preferring {Preferred} over {Original}, so that a transcode can go to an overflow GPU",
             config.GpuIndex,
-            preferred[0],
-            codecs[0]);
+            OverflowEligibility.Describe(preferred[0]),
+            OverflowEligibility.Describe(codecs[0]));
         return string.Join(',', preferred);
     }
 
