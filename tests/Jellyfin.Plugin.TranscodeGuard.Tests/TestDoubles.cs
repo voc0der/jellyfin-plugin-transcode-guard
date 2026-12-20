@@ -447,3 +447,87 @@ internal sealed class TestEventStore : IDisposable
         }
     }
 }
+
+/// <summary>
+/// An overflow server whose GPUs are whatever the test says they are.
+/// </summary>
+internal sealed class FakeOverflowGpuReader(params OverflowGpuReading[] readings) : IOverflowGpuReader
+{
+    public IReadOnlyList<OverflowGpuReading> Readings { get; set; } = readings;
+
+    public IReadOnlyList<string> MacAddresses { get; set; } = [];
+
+    public Exception? Failure { get; set; }
+
+    public int ReadCount { get; private set; }
+
+    public string? LastAddress { get; private set; }
+
+    public Task<OverflowServerReading> ReadAsync(
+        string address,
+        int timeoutMilliseconds,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ReadCount++;
+        LastAddress = address;
+        return Failure == null
+            ? Task.FromResult(new OverflowServerReading(Readings, MacAddresses))
+            : Task.FromException<OverflowServerReading>(Failure);
+    }
+}
+
+/// <summary>
+/// Records who would have been woken.
+/// </summary>
+internal sealed class FakeWakeOnLan : IWakeOnLan
+{
+    public List<string> Woken { get; } = new();
+
+    public Func<CancellationToken, Task<int>> Result { get; set; } = _ => Task.FromResult(1);
+
+    public Task<int> SendAsync(string host, IReadOnlyList<string> macAddresses, CancellationToken cancellationToken)
+    {
+        Woken.Add(host + " " + string.Join(' ', macAddresses));
+        return Result(cancellationToken);
+    }
+}
+
+/// <summary>
+/// An <see cref="OverflowServerStore"/> over a directory that goes away with the test.
+/// </summary>
+internal sealed class TestOverflowServerStore : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("transcode-guard-overflow-").FullName;
+
+    public string DataFile => Path.Combine(new TestApplicationPaths(_root).DataPath, "plugins", "data", "TranscodeGuard", "overflow-servers.json");
+
+    public ListLogger<OverflowServerStore> Logger { get; } = new();
+
+    /// <summary>
+    /// A store that has to read everything from disk, as after a restart.
+    /// </summary>
+    /// <returns>The store.</returns>
+    public OverflowServerStore Open() => new(new TestApplicationPaths(_root), Logger);
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}
+
+/// <summary>
+/// Answers for every client, except those a test marks unusable.
+/// </summary>
+internal sealed class FakeOverflowClientProbe : IOverflowClientProbe
+{
+    public Dictionary<string, string> Unusable { get; } = new(StringComparer.Ordinal);
+
+    public List<string> Asked { get; } = new();
+
+    public int LastTimeoutMilliseconds { get; private set; }
+
+    public Task<string?> ExplainUnusableAsync(string clientPath, int timeoutMilliseconds, CancellationToken cancellationToken)
+    {
+        Asked.Add(clientPath);
+        LastTimeoutMilliseconds = timeoutMilliseconds;
+        return Task.FromResult(Unusable.GetValueOrDefault(clientPath));
+    }
+}

@@ -103,6 +103,15 @@ export function configA(users) {
         GpuGuardDeniedHeader: 'Harness A GPU title',
         GpuGuardDeniedMessage: 'Harness A GPU message.',
         UseStickyGpuGuardMessages: false,
+        EnableGpuOverflow: true,
+        WakeOverflowServers: true,
+        OverflowWakeAddress: '192.0.2.250',
+        OverflowWakingHeader: 'Harness A waking title',
+        OverflowWakingMessage: 'Harness A: try again in a minute.',
+        OverflowGpus: [
+            { Name: 'Harness A first', ClientPath: '/config/foip/a1/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 0, MaxTranscodes: 3 },
+            { Name: 'Harness A second', ClientPath: '/config/foip/a2/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 1, MaxTranscodes: 2 }
+        ],
         EnablePausedTranscodeReaper: true,
         PausedTranscodeTimeoutMinutes: 30,
         PausedTranscodeWarningMinutes: 3,
@@ -184,6 +193,16 @@ export function configB(users) {
         GpuGuardDeniedHeader: 'Harness B GPU title',
         GpuGuardDeniedMessage: 'Harness B GPU message.',
         UseStickyGpuGuardMessages: true,
+        EnableGpuOverflow: false,
+        WakeOverflowServers: false,
+        OverflowWakeAddress: 'wake.example',
+        OverflowWakingHeader: 'Harness B waking title',
+        OverflowWakingMessage: 'Harness B: nearly there.',
+        // The page removes A's first GPU, rewrites the second, and adds one.
+        OverflowGpus: [
+            { Name: 'Harness B <kept>', ClientPath: '/config/foip/b1/ffmpeg', StatsAddress: 'gpu.example:5061', GpuIndex: 2, MaxTranscodes: 5 },
+            { Name: '', ClientPath: '/config/foip/b2/ffmpeg', StatsAddress: '[2001:db8::1]:5051', GpuIndex: 0, MaxTranscodes: 1 }
+        ],
         EnablePausedTranscodeReaper: false,
         PausedTranscodeTimeoutMinutes: 40,
         // 0 is a real value here ("no warning"), so it must survive rather than read as unset.
@@ -203,6 +222,7 @@ export const TYPED_FOR_B = {
     IncludedClientPatterns: 'browser\nJellyfin Media Player\nBROWSER',
     MotdExcludedClientPatterns: 'Kodi, kodi\nInfuse',
     TranscodeLimitClipPath: '  /media/limit-b.mp4  ',
+    OverflowWakeAddress: ' wake.example ',
     PrerollFolder: '  /srv/jellyfin/prerolls-b  ',
     PrerollExcludedClientPatterns: 'Kodi,\nSwiftfin, swiftfin'
 };
@@ -264,6 +284,12 @@ export const FIELDS = [
     { tab: 'gpu', id: 'txtGpuGuardDeniedHeader', prop: 'GpuGuardDeniedHeader', kind: 'text' },
     { tab: 'gpu', id: 'txtGpuGuardDeniedMessage', prop: 'GpuGuardDeniedMessage', kind: 'text' },
     { tab: 'gpu', id: 'chkUseStickyGpuGuardMessages', prop: 'UseStickyGpuGuardMessages', kind: 'checkbox' },
+    { tab: 'gpu', id: 'chkWakeOverflowServers', prop: 'WakeOverflowServers', kind: 'checkbox' },
+    { tab: 'gpu', id: 'txtOverflowWakeAddress', prop: 'OverflowWakeAddress', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowWakingHeader', prop: 'OverflowWakingHeader', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowWakingMessage', prop: 'OverflowWakingMessage', kind: 'text' },
+    // Before the guard's own switch, which hides this one.
+    { tab: 'gpu', id: 'chkEnableGpuOverflow', prop: 'EnableGpuOverflow', kind: 'toggle', options: 'gpuOverflowOptions' },
     { tab: 'gpu', id: 'chkEnableGpuResourceGuard', prop: 'EnableGpuResourceGuard', kind: 'toggle', options: 'gpuGuardOptions' },
 
     { tab: 'reaper', id: 'txtPausedTranscodeTimeoutMinutes', prop: 'PausedTranscodeTimeoutMinutes', kind: 'number' },
@@ -286,7 +312,8 @@ export const FIELDS = [
 export const COMPOSITE_SETTINGS = {
     AlertTranscodeReasons: 'playback',
     ReasonMessageOverrides: 'playback',
-    UserConcurrentTranscodeLimits: 'simultaneous'
+    UserConcurrentTranscodeLimits: 'simultaneous',
+    OverflowGpus: 'gpu'
 };
 
 // The four user exclusion lists, each edited in its own dialog and saved by that dialog.

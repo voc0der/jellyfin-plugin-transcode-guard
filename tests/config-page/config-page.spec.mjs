@@ -53,6 +53,8 @@ const reasonBox = (page, reason) => settings(page).locator(`#transcodeReasonList
 const overrideToggle = (page, reason) => settings(page).locator(`#transcodeReasonList input[data-reason-override-toggle="${reason}"]`);
 const overrideText = (page, reason) => settings(page).locator(`#transcodeReasonList textarea[data-reason-override-text="${reason}"]`);
 const userMaximum = (page, userId) => settings(page).locator(`#concurrentTranscodeUserLimitList input[data-user-id="${userId}"]`);
+const overflowGpus = page => settings(page).locator('#overflowGpuList [data-overflow-gpu]');
+const overflowField = (page, index, property) => overflowGpus(page).nth(index).locator(`[data-overflow-field="${property}"]`);
 const checkedCount = boxes => boxes.evaluateAll(list => list.filter(box => box.checked).length);
 
 async function seed(config) {
@@ -80,6 +82,25 @@ async function expectPageShows(page, config, users) {
     const maximums = Object.fromEntries(config.UserConcurrentTranscodeLimits.map(entry => [entry.UserId, String(entry.MaxTranscodes)]));
     for (const [name, id] of Object.entries(users)) {
         await expect(userMaximum(page, id), `${name}'s maximum`).toHaveValue(maximums[id] ?? '');
+    }
+
+    await expect(overflowGpus(page)).toHaveCount(config.OverflowGpus.length);
+    for (const [index, gpu] of config.OverflowGpus.entries()) {
+        for (const [property, value] of Object.entries(gpu)) {
+            await expect(overflowField(page, index, property), `overflow GPU ${index} ${property}`).toHaveValue(String(value));
+        }
+    }
+}
+
+// A becomes B by removing the first GPU, typing over the one that moves up, and adding another.
+async function enterOverflowGpus(page, gpus) {
+    await overflowGpus(page).first().getByRole('button', { name: 'Remove' }).click();
+    await settings(page).locator('#btnAddOverflowGpu').click();
+    await expect(overflowGpus(page)).toHaveCount(gpus.length);
+    for (const [index, gpu] of gpus.entries()) {
+        for (const [property, value] of Object.entries(gpu)) {
+            await overflowField(page, index, property).fill(String(value));
+        }
     }
 }
 
@@ -117,6 +138,10 @@ async function enterConfig(page, config, users, maximums) {
             for (const [name, value] of Object.entries(maximums)) {
                 await userMaximum(page, users[name]).fill(value);
             }
+        }
+
+        if (tab === COMPOSITE_SETTINGS.OverflowGpus) {
+            await enterOverflowGpus(page, config.OverflowGpus);
         }
 
         for (const spec of fields.filter(entry => entry.kind !== 'toggle')) {
@@ -273,6 +298,24 @@ test.describe('saving', () => {
         sent = await save(page);
         expect(sent.EnablePausedTranscodeReaper).toBe(false);
         expect(sent.PausedTranscodeWarningMinutes).toBe(90);
+    });
+
+    test('an unfinished overflow GPU is shown where it is, unless a switch hides it', async ({ page }) => {
+        const a = await seed(configA(harness().users));
+        await openSettings(page, a);
+
+        await showTab(page, 'gpu');
+        await overflowField(page, 1, 'StatsAddress').fill('no-port');
+        await showTab(page, 'playback');
+        await expectNothingSaved(page, () => saveButton(page).click());
+        await expectTabSelected(page, 'gpu');
+        await expect(overflowField(page, 1, 'StatsAddress')).toBeFocused();
+
+        // The overflow stays on inside a guard that is off, so only the outer switch hides it.
+        await setChecked(field(page, 'chkEnableGpuResourceGuard'), false);
+        const sent = await save(page);
+        expect(sent.EnableGpuOverflow).toBe(true);
+        expect(sent.OverflowGpus[1].StatsAddress).toBe('no-port');
     });
 
     test('a browser install link that is not http(s) is refused before saving', async ({ page }) => {

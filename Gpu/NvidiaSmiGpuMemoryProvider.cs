@@ -1,7 +1,4 @@
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -178,16 +175,11 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
     {
         var configuredPath = _executablePathAccessor();
         var executable = string.IsNullOrWhiteSpace(configuredPath) ? DefaultExecutable : configuredPath.Trim();
-        var startInfo = CreateStartInfo(executable);
-
-        // ArgumentList avoids any shell or quoting interpretation of these values.
-        startInfo.ArgumentList.Add("--query-gpu=index,memory.free");
-        startInfo.ArgumentList.Add("--format=csv,noheader,nounits");
-
-        var command = await RunCommandAsync(
-            startInfo,
+        var command = await ExternalCommand.RunAsync(
             executable,
+            ["--query-gpu=index,memory.free", "--format=csv,noheader,nounits"],
             timeoutMilliseconds,
+            _logger,
             cancellationToken).ConfigureAwait(false);
 
         if (!command.Success)
@@ -210,14 +202,11 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
     {
         var configuredPath = _executablePathAccessor();
         var executable = string.IsNullOrWhiteSpace(configuredPath) ? DefaultExecutable : configuredPath.Trim();
-        var startInfo = CreateStartInfo(executable);
-        startInfo.ArgumentList.Add("--query-compute-apps=pid,used_gpu_memory");
-        startInfo.ArgumentList.Add("--format=csv,noheader,nounits");
-
-        var command = await RunCommandAsync(
-            startInfo,
+        var command = await ExternalCommand.RunAsync(
             executable,
+            ["--query-compute-apps=pid,used_gpu_memory", "--format=csv,noheader,nounits"],
             timeoutMilliseconds,
+            _logger,
             cancellationToken).ConfigureAwait(false);
 
         if (!command.Success)
@@ -234,161 +223,6 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
         return GpuProcessMemoryQueryResult.FromUsedMiB(usedMiB);
     }
 
-    private static ProcessStartInfo CreateStartInfo(string executable)
-        => new()
-        {
-            FileName = executable,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-
-    private async Task<NvidiaSmiCommandResult> RunCommandAsync(
-        ProcessStartInfo startInfo,
-        string executable,
-        int timeoutMilliseconds,
-        CancellationToken cancellationToken)
-    {
-
-        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(Math.Max(1, timeoutMilliseconds));
-
-        using var process = new Process { StartInfo = startInfo };
-
-        try
-        {
-            if (!process.Start())
-            {
-                return NvidiaSmiCommandResult.Failed($"{executable} could not be started");
-            }
-        }
-        catch (Win32Exception ex)
-        {
-            // Covers "not found" and "permission denied" for the executable itself.
-            return NvidiaSmiCommandResult.Failed($"{executable} is not available ({ex.Message})");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return NvidiaSmiCommandResult.Failed($"{executable} could not be started ({ex.Message})");
-        }
-        catch (PlatformNotSupportedException ex)
-        {
-            return NvidiaSmiCommandResult.Failed($"{executable} cannot be started on this platform ({ex.Message})");
-        }
-
-        // Both pipes must be drained or the child can block on a full buffer. They are started
-        // before the wait and observed in the finally, so a timeout kill cannot leave a faulted
-        // task behind unobserved.
-        Task<string>? stdoutTask = null;
-        Task<string>? stderrTask = null;
-
-        try
-        {
-            stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutSource.Token);
-            stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
-
-            await process.WaitForExitAsync(timeoutSource.Token).ConfigureAwait(false);
-
-            var stdout = await stdoutTask.ConfigureAwait(false);
-            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
-
-            if (process.ExitCode != 0)
-            {
-                return NvidiaSmiCommandResult.Failed(
-                    $"{executable} exited with code {process.ExitCode}{(stderr.Length == 0 ? string.Empty : ": " + FirstLine(stderr))}");
-            }
-
-            return NvidiaSmiCommandResult.FromOutput(stdout);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // The caller's request went away. Let this travel past the caching layer: it says
-            // nothing about the GPU, and caching it would let the next admission skip its check.
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            // A genuine timeout. The free-memory caller caches this expensive failure; the
-            // optional process-calibration caller simply reports it.
-            return NvidiaSmiCommandResult.Failed($"{executable} did not respond within {timeoutMilliseconds} ms");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return NvidiaSmiCommandResult.Failed($"{executable} could not be read ({ex.Message})");
-        }
-        catch (IOException ex)
-        {
-            return NvidiaSmiCommandResult.Failed($"{executable} could not be read ({ex.Message})");
-        }
-        finally
-        {
-            TryKill(process, executable);
-            Observe(stdoutTask);
-            Observe(stderrTask);
-        }
-    }
-
-    /// <summary>
-    /// Swallows the result of an abandoned read so a cancelled or broken pipe cannot surface
-    /// as an unobserved task exception.
-    /// </summary>
-    /// <param name="task">The read task, or null if it was never started.</param>
-    private static void Observe(Task? task)
-    {
-        if (task == null || task.IsCompletedSuccessfully)
-        {
-            return;
-        }
-
-        _ = task.ContinueWith(
-            static completed => _ = completed.Exception,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-    }
-
-    private void TryKill(Process process, string executable)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // Already gone.
-        }
-        catch (NotSupportedException ex)
-        {
-            BestEffort(() => _logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
-        }
-        catch (Win32Exception ex)
-        {
-            BestEffort(() => _logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
-        }
-    }
-
-    private static void BestEffort(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Diagnostic logging cannot make an otherwise handled process failure escape.
-        }
-    }
-
-    private static string FirstLine(string text)
-    {
-        var end = text.IndexOf('\n', StringComparison.Ordinal);
-        return end < 0 ? text : text[..end].Trim();
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
@@ -399,17 +233,5 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
 
         _disposed = true;
         _queryLock.Dispose();
-    }
-
-    private readonly record struct NvidiaSmiCommandResult(
-        bool Success,
-        string? StandardOutput,
-        string? FailureReason)
-    {
-        internal static NvidiaSmiCommandResult FromOutput(string output)
-            => new(true, output, null);
-
-        internal static NvidiaSmiCommandResult Failed(string reason)
-            => new(false, null, reason);
     }
 }

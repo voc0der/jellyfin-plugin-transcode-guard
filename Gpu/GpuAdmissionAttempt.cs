@@ -7,7 +7,13 @@ namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 /// <summary>
 /// One admission result and, when needed, its temporary in-flight VRAM reservation.
 /// </summary>
-internal readonly record struct GpuAdmissionAttempt(bool IsAdmitted, GpuAdmissionReservation? Reservation)
+/// <param name="IsAdmitted">Whether the transcode may start.</param>
+/// <param name="Reservation">Its hold on this server's GPU, if it has one.</param>
+/// <param name="Placement">Its place on an overflow GPU, when it has to start there instead.</param>
+internal readonly record struct GpuAdmissionAttempt(
+    bool IsAdmitted,
+    GpuAdmissionReservation? Reservation,
+    GpuOverflowPlacement? Placement = null)
 {
     internal static GpuAdmissionAttempt AllowedWithoutReservation => new(true, null);
 

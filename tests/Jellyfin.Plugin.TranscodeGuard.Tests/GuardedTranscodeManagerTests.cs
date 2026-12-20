@@ -977,7 +977,7 @@ public class GuardedTranscodeManagerTests
         new PluginServiceRegistrator().RegisterServices(services, null!);
 
         Assert.Null(PluginServiceRegistrator.DecorationFailure);
-        foreach (var type in new[] { typeof(IClientMessageService), typeof(IGpuMemoryProvider), typeof(TranscodeEventStore), typeof(PrerollVideos) })
+        foreach (var type in new[] { typeof(IClientMessageService), typeof(IGpuMemoryProvider), typeof(TranscodeEventStore), typeof(PrerollVideos), typeof(IOverflowGpuReader), typeof(IOverflowClientProbe), typeof(IWakeOnLan), typeof(OverflowServerStore), typeof(OverflowServers), typeof(EncoderRoute), typeof(GpuOverflow) })
         {
             Assert.Contains(services, service => service.ServiceType == type && service.Lifetime == ServiceLifetime.Singleton);
         }
@@ -1001,6 +1001,99 @@ public class GuardedTranscodeManagerTests
         Assert.StartsWith(nameof(InvalidOperationException), PluginServiceRegistrator.DecorationFailure, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Built as Jellyfin builds its own: with the server's encoder, whose path it reads per launch.
+    /// </summary>
+    private sealed class PathReadingTranscodeManager(IMediaEncoder encoder, List<string> launchedWith) : LaunchOnlyTranscodeManager
+    {
+        public override async Task<TranscodingJob> StartFfMpeg(
+            StreamState state,
+            string outputPath,
+            string commandLineArguments,
+            Guid userId,
+            TranscodingJobType transcodingJobType,
+            CancellationTokenSource cancellationTokenSource,
+            string? workingDirectory = null)
+        {
+            await Task.Yield();
+            launchedWith.Add(encoder.EncoderPath);
+            return new TranscodingJob(NullLogger<TranscodingJob>.Instance);
+        }
+    }
+
+    // The whole chain, put together by the registrator: a full GPU here, room on the first overflow
+    // GPU for one transcode, and AV1 that no overflow GPU may take.
+    [Fact]
+    public async Task AFullGpuSendsTheTranscodeToAnOverflowGpu_AndRefusesWhatCannotGo()
+    {
+        var config = new PluginConfiguration
+        {
+            EnableGpuResourceGuard = true,
+            EnableGpuOverflow = true,
+            OverflowGpus = [new OverflowGpu { Name = "Overflow", ClientPath = "/foip/ffmpeg", StatsAddress = "gpu.example:5051", MaxTranscodes = 1 }]
+        };
+        using var store = new TestOverflowServerStore();
+        var messages = new RecordingClientMessageService();
+        messages.AddSession(TestSessions.Create("session-2", "device-2", AliceId));
+        var encoder = ScriptedProxy.Create<IMediaEncoder>(out var script);
+        script.Handlers["get_EncoderPath"] = _ => "/usr/lib/jellyfin-ffmpeg/ffmpeg";
+        var memory = new SequencedGpuMemoryProvider(8000, 100, 100, 100);
+        var launchedWith = new List<string>();
+        var services = new ServiceCollection();
+        services.AddSingleton(launchedWith);
+        services.AddSingleton(encoder);
+        services.AddSingleton<ITranscodeManager, PathReadingTranscodeManager>();
+        services.AddSingleton<EncoderRoute>();
+        services.AddSingleton(provider => new GpuResourceGuard(
+            memory,
+            messages,
+            NullLogger<GpuResourceGuard>.Instance,
+            () => config,
+            new GpuOverflow(
+                new OverflowServers(new FakeOverflowGpuReader(new OverflowGpuReading(0, 11164, 0)), new FakeWakeOnLan(), store.Open(), NullLogger<OverflowServers>.Instance),
+                new FakeOverflowClientProbe(),
+                provider.GetRequiredService<EncoderRoute>(),
+                NullLogger<GpuOverflow>.Instance)));
+        services.AddSingleton(DisabledLimitGuard());
+        services.AddSingleton(DisabledConcurrentGuard());
+        services.AddSingleton<ILogger<GuardedTranscodeManager>>(NullLogger<GuardedTranscodeManager>.Instance);
+        PluginServiceRegistrator.TryDecorateTranscodeManager(services);
+        await using var provider = services.BuildServiceProvider();
+        var manager = provider.GetRequiredService<ITranscodeManager>();
+        var arguments = CudaNvencArguments.Replace("-i ", "-i file:", StringComparison.Ordinal);
+        using var cts = new CancellationTokenSource();
+        Task<TranscodingJob> Start(string output, string command) => manager.StartFfMpeg(
+            CreateHardwareVideoState("h264"), output, command, AliceId, TranscodingJobType.Hls, cts);
+
+        await Start("/transcodes/a.m3u8", arguments);
+        await Start("/transcodes/b.m3u8", arguments);
+        Assert.Equal(["/usr/lib/jellyfin-ffmpeg/ffmpeg", "/foip/ffmpeg"], launchedWith);
+        Assert.Empty(messages.SentMessages);
+
+        await Assert.ThrowsAsync<SecurityException>(() => Start("/transcodes/c.m3u8", arguments));
+        await Assert.ThrowsAsync<SecurityException>(() => Start("/transcodes/d.m3u8", arguments.Replace("h264_nvenc", "av1_nvenc", StringComparison.Ordinal)));
+        Assert.Equal(2, launchedWith.Count);
+        Assert.Equal("/usr/lib/jellyfin-ffmpeg/ffmpeg", provider.GetRequiredService<IMediaEncoder>().EncoderPath);
+    }
+
+    // Transcoding on this server must not depend on a feature most servers never switch on.
+    [Fact]
+    public void DecorateTranscodeManager_AnEncoderThatCannotBeRoutedCostsOnlyTheOverflow()
+    {
+        var logger = new ListLogger<EncoderRoute>();
+        var services = BuildDecoratableCollection();
+        services.AddSingleton<EncoderRoute>();
+        services.AddSingleton<ILogger<EncoderRoute>>(logger);
+        services.AddSingleton<IMediaEncoder>(_ => throw new InvalidOperationException("not on this server"));
+
+        PluginServiceRegistrator.TryDecorateTranscodeManager(services);
+
+        using var provider = services.BuildServiceProvider();
+        Assert.IsType<GuardedTranscodeManager>(provider.GetRequiredService<ITranscodeManager>());
+        Assert.False(provider.GetRequiredService<EncoderRoute>().IsInstalled);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
     [Fact]
     public void DecorateTranscodeManager_RunTwiceDoesNotDoubleWrap()
     {
@@ -1016,4 +1109,35 @@ public class GuardedTranscodeManagerTests
         var decorator = Assert.IsType<GuardedTranscodeManager>(provider.GetRequiredService<ITranscodeManager>());
         Assert.NotNull(decorator);
     }
+}
+
+/// <summary>
+/// A transcode manager that only launches, for tests about what a launch sees.
+/// </summary>
+internal abstract class LaunchOnlyTranscodeManager : ITranscodeManager
+{
+    public abstract Task<TranscodingJob> StartFfMpeg(
+        StreamState state,
+        string outputPath,
+        string commandLineArguments,
+        Guid userId,
+        TranscodingJobType transcodingJobType,
+        CancellationTokenSource cancellationTokenSource,
+        string? workingDirectory = null);
+
+    public TranscodingJob? GetTranscodingJob(string playSessionId) => throw new NotSupportedException();
+
+    public TranscodingJob? GetTranscodingJob(string path, TranscodingJobType type) => throw new NotSupportedException();
+
+    public void PingTranscodingJob(string playSessionId, bool? isUserPaused) => throw new NotSupportedException();
+
+    public Task KillTranscodingJobs(string deviceId, string? playSessionId, Func<string, bool> deleteFiles) => throw new NotSupportedException();
+
+    public void ReportTranscodingProgress(TranscodingJob job, StreamState state, TimeSpan? transcodingPosition, float? framerate, double? percentComplete, long? bytesTranscoded, int? bitRate) => throw new NotSupportedException();
+
+    public TranscodingJob? OnTranscodeBeginRequest(string path, TranscodingJobType type) => throw new NotSupportedException();
+
+    public void OnTranscodeEndRequest(TranscodingJob job) => throw new NotSupportedException();
+
+    public ValueTask<IDisposable> LockAsync(string outputPath, CancellationToken cancellationToken) => throw new NotSupportedException();
 }

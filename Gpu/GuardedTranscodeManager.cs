@@ -119,6 +119,7 @@ public sealed class GuardedTranscodeManager : ITranscodeManager, IDisposable
         var admitted = true;
         GpuTranscodeRequest? request = null;
         GpuAdmissionReservation? reservation = null;
+        GpuOverflowPlacement? placement = null;
 
         try
         {
@@ -128,6 +129,7 @@ public sealed class GuardedTranscodeManager : ITranscodeManager, IDisposable
                 cancellationTokenSource.Token).ConfigureAwait(false);
             admitted = attempt.IsAdmitted;
             reservation = attempt.Reservation;
+            placement = attempt.Placement;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
@@ -163,14 +165,16 @@ public sealed class GuardedTranscodeManager : ITranscodeManager, IDisposable
 
         try
         {
-            var job = await _inner.StartFfMpeg(
+            Task<TranscodingJob> Launch() => _inner.StartFfMpeg(
                 state,
                 outputPath,
                 commandLineArguments,
                 userId,
                 transcodingJobType,
                 cancellationTokenSource,
-                workingDirectory).ConfigureAwait(false);
+                workingDirectory);
+
+            var job = await (placement == null ? Launch() : placement.LaunchAsync(Launch)).ConfigureAwait(false);
             int? processId = null;
             try
             {

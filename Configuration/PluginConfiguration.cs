@@ -262,6 +262,43 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool UseStickyGpuGuardMessages { get; set; } = false;
 
     /// <summary>
+    /// Gets or sets a value indicating whether a transcode the GPU guard would refuse is offered to
+    /// <see cref="OverflowGpus"/> first. Needs the GPU guard: without it nothing is ever refused.
+    /// </summary>
+    public bool EnableGpuOverflow { get; set; } = false;
+
+    /// <summary>
+    /// Gets or sets the GPUs of another server that can take those transcodes. The one running
+    /// the fewest takes the next, and the first listed of equals.
+    /// </summary>
+    public OverflowGpu[] OverflowGpus { get; set; } = Array.Empty<OverflowGpu>();
+
+    /// <summary>
+    /// Gets or sets a value indicating whether an overflow server that does not answer is sent a
+    /// Wake-on-LAN packet. Does nothing until the server has been reached once: that is how its
+    /// network address is learned.
+    /// </summary>
+    public bool WakeOverflowServers { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets where Wake-on-LAN packets are sent instead of the server's own address. Needed
+    /// when the network card that wakes the server is not the one it is reached through.
+    /// </summary>
+    public string OverflowWakeAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the popup title shown instead of <see cref="GpuGuardDeniedHeader"/> while an
+    /// overflow server that could take the transcode is waking.
+    /// </summary>
+    public string OverflowWakingHeader { get; set; } = "Almost ready";
+
+    /// <summary>
+    /// Gets or sets the popup body shown instead of <see cref="GpuGuardDeniedMessage"/> while an
+    /// overflow server that could take the transcode is waking.
+    /// </summary>
+    public string OverflowWakingMessage { get; set; } = "Additional resources are waking up for this video. Please try it again in a minute.";
+
+    /// <summary>
     /// Gets or sets a value indicating whether transcodes left paused past
     /// <see cref="PausedTranscodeTimeoutMinutes"/> are stopped. Defaults to off so upgrading the
     /// plugin cannot start ending anyone's playback on its own.
@@ -310,6 +347,39 @@ public class ReasonMessageOverride
     public string ReasonName { get; set; } = string.Empty;
 
     public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// One GPU of another server, reached through an ffmpeg-over-ip client.
+/// </summary>
+public class OverflowGpu
+{
+    /// <summary>
+    /// Gets or sets the name used in the log.
+    /// </summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the ffmpeg-over-ip client to launch instead of FFmpeg. Its own configuration,
+    /// next to it, says which server and GPU it leads to, so every GPU needs a copy of its own.
+    /// </summary>
+    public string ClientPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets where that server reports its GPUs, as host:port.
+    /// </summary>
+    public string StatsAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the GPU's index in that report.
+    /// </summary>
+    public int GpuIndex { get; set; } = 0;
+
+    /// <summary>
+    /// Gets or sets how many transcodes the GPU may run at once. An encoder runs out of speed well
+    /// before its memory is full, and then every stream on it stutters.
+    /// </summary>
+    public int MaxTranscodes { get; set; } = 3;
 }
 
 public class UserConcurrentTranscodeLimit
