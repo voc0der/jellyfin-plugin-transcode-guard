@@ -268,7 +268,8 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool EnableGpuOverflow { get; set; } = false;
 
     /// <summary>
-    /// Gets or sets the GPUs of another server that can take those transcodes, in order of preference.
+    /// Gets or sets the GPUs of another server that can take those transcodes. The one running
+    /// the fewest takes the next, and the first listed of equals.
     /// </summary>
     public OverflowGpu[] OverflowGpus { get; set; } = Array.Empty<OverflowGpu>();
 

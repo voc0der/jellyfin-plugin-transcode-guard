@@ -63,13 +63,13 @@ public sealed class GpuOverflowTests : IDisposable
     private static TranscodingJob Job() => new(NullLogger<TranscodingJob>.Instance);
 
     [Fact]
-    public async Task TheFirstGpuWithRoomIsUsed_AndGpusInOneServerShareOneReading()
+    public async Task TranscodesAreSpreadOverTheGpus_AndGpusInOneServerShareOneReading()
     {
         var overflow = Create();
 
         Assert.Equal("First", await PlaceAsync(overflow, outputPath: "a"));
-        Assert.Equal("First", await PlaceAsync(overflow, outputPath: "b"));
-        Assert.Equal("Second", await PlaceAsync(overflow, outputPath: "c"));
+        Assert.Equal("Second", await PlaceAsync(overflow, outputPath: "b"));
+        Assert.Equal("First", await PlaceAsync(overflow, outputPath: "c"));
         Assert.Null(await PlaceAsync(overflow, outputPath: "d"));
 
         Assert.Equal(4, _reader.ReadCount);
@@ -82,6 +82,20 @@ public sealed class GpuOverflowTests : IDisposable
     public async Task AGpuWithoutTheMemoryIsPassedOver(int freeMiB, string expected)
     {
         _reader.Readings = [new(0, freeMiB, 0), new(1, 5045, 0)];
+
+        Assert.Equal(expected, await PlaceAsync(Create()));
+    }
+
+    [Theory]
+    [InlineData(0, 0, "First")]
+    [InlineData(1, 0, "Second")]
+    [InlineData(1, 1, "First")]
+    [InlineData(1, 2, "First")]
+    [InlineData(2, 1, "Second")]
+    public async Task TheGpuRunningTheFewestIsUsed_AndTheFirstListedOfEquals(int onFirst, int onSecond, string expected)
+    {
+        _config.OverflowGpus[0].MaxTranscodes = _config.OverflowGpus[1].MaxTranscodes = 3;
+        _reader.Readings = [new(0, 11164, onFirst), new(1, 5045, onSecond)];
 
         Assert.Equal(expected, await PlaceAsync(Create()));
     }
@@ -152,7 +166,7 @@ public sealed class GpuOverflowTests : IDisposable
         var overflow = Create();
         Assert.Equal("First", await PlaceAsync(overflow));
         _now += TimeSpan.FromHours(24);
-        Assert.Equal("First", await PlaceAsync(overflow, outputPath: "later"));
+        Assert.NotNull(await PlaceAsync(overflow, outputPath: "later"));
 
         Assert.Null(await overflow.TryReturnAsync(_config, Request(), 512, CancellationToken.None));
     }
@@ -181,6 +195,7 @@ public sealed class GpuOverflowTests : IDisposable
         var placement = await overflow.TryPlaceAsync(_config, Request(), 512, CancellationToken.None);
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => placement!.LaunchAsync(() => throw new OperationCanceledException()));
+        _now += TimeSpan.FromSeconds(3);
 
         Assert.Equal("First", await PlaceAsync(overflow));
     }

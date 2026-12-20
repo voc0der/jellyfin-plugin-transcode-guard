@@ -151,7 +151,8 @@ user Jellyfin runs as:
 That should print a version, which comes from the other server.
 
 In the plugin's **GPU Guard** tab, switch on **Use overflow GPUs** and add each GPU: the client's path,
-`192.168.1.20:5051` as the stats address, and the GPU's index in that report.
+`192.168.1.20:5051` as the stats address, and the GPU's index in that report. Each transcode goes to the card running the fewest, and to the first listed
+when they are equal, so list the fastest card first.
 
 **Maximum transcodes** matters more than memory. Encoders run out of speed first, and then every stream
 on the card stutters. Divide the frames per second the card reaches on a 4K HDR file by 24, and stay

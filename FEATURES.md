@@ -387,9 +387,12 @@ stay here. [Setup guide](docs/gpu-overflow.md).
 not run the job isn't used, and the transcode is refused as usual. Only H.264 and
 HEVC output is sent.
 
+**Transcodes are spread out.** Each goes to the GPU running the fewest, and to the
+first listed when they're equal.
+
 **A stream stays where it started.** A seek starts a new FFmpeg job, and it goes
 back to the same GPU while that has room. If the GPU is lost, the stream carries
-on at the next one.
+on at another one.
 
 **Waking starts early.** Once this server has less room left than one heavy 4K HDR
 transcode, sleeping servers are woken, so they are up by the time they're needed.

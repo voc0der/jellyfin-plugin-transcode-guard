@@ -102,7 +102,7 @@ public sealed class GpuOverflow
     }
 
     /// <summary>
-    /// Places a transcode on the first overflow GPU with room for it.
+    /// Places a transcode on the overflow GPU that runs the fewest, among those with room for it.
     /// </summary>
     /// <param name="config">Plugin configuration.</param>
     /// <param name="request">The pending transcode.</param>
@@ -254,7 +254,8 @@ public sealed class GpuOverflow
     }
 
     /// <summary>
-    /// Asks each GPU in turn, reading every stats address once: GPUs in one server share it.
+    /// Picks the least busy GPU with room, and the first listed of equals. Reads every stats address
+    /// once: GPUs in one server share it.
     /// </summary>
     private async Task<(GpuOverflowPlacement? Placement, string Full)> FindRoomAsync(
         PluginConfiguration config,
@@ -264,6 +265,7 @@ public sealed class GpuOverflow
     {
         var readings = new Dictionary<string, IReadOnlyList<OverflowGpuReading>>(StringComparer.OrdinalIgnoreCase);
         var reasons = new List<string>();
+        var withRoom = new List<(string Name, string ClientPath, int Transcodes)>();
 
         foreach (var gpu in gpus)
         {
@@ -282,12 +284,25 @@ public sealed class GpuOverflow
                 readings.Add(address, reported);
             }
 
+            var (transcodes, full) = CheckRoom(gpu, clientPath, reported, budgetMiB);
+            if (full == null)
+            {
+                withRoom.Add((name, clientPath, transcodes));
+            }
+            else
+            {
+                reasons.Add(name + " " + full);
+            }
+        }
+
+        // OrderBy keeps the configured order among equals.
+        foreach (var (name, clientPath, _) in withRoom.OrderBy(gpu => gpu.Transcodes))
+        {
             // The client is only asked once there is something to send it.
-            var reason = ExplainNoRoom(gpu, clientPath, reported, budgetMiB)
-                ?? await _probe.ExplainUnusableAsync(
-                    clientPath,
-                    Math.Max(MinimumProbeTimeoutMilliseconds, config.GpuCheckTimeoutMilliseconds),
-                    cancellationToken).ConfigureAwait(false);
+            var reason = await _probe.ExplainUnusableAsync(
+                clientPath,
+                Math.Max(MinimumProbeTimeoutMilliseconds, config.GpuCheckTimeoutMilliseconds),
+                cancellationToken).ConfigureAwait(false);
             if (reason == null)
             {
                 return (new GpuOverflowPlacement(this, name, clientPath, budgetMiB), string.Empty);
@@ -307,7 +322,7 @@ public sealed class GpuOverflow
         }
     }
 
-    private string? ExplainNoRoom(
+    private (int Transcodes, string? Full) CheckRoom(
         OverflowGpu gpu,
         string clientPath,
         IReadOnlyList<OverflowGpuReading> reported,
@@ -315,7 +330,7 @@ public sealed class GpuOverflow
     {
         if (!reported.Any(reading => reading.Index == gpu.GpuIndex))
         {
-            return "could not be read";
+            return (0, "could not be read");
         }
 
         var reading = reported.First(candidate => candidate.Index == gpu.GpuIndex);
@@ -336,12 +351,13 @@ public sealed class GpuOverflow
         var maximum = Math.Max(1, gpu.MaxTranscodes);
         if (transcodes >= maximum)
         {
-            return string.Format(CultureInfo.InvariantCulture, "is running {0} of at most {1} transcodes", transcodes, maximum);
+            return (transcodes, string.Format(CultureInfo.InvariantCulture, "is running {0} of at most {1} transcodes", transcodes, maximum));
         }
 
-        return reading.FreeMiB < budgetMiB + startingMiB
+        var full = reading.FreeMiB < budgetMiB + startingMiB
             ? string.Format(CultureInfo.InvariantCulture, "has {0} MiB free for a {1} MiB job and {2} MiB still starting", reading.FreeMiB, budgetMiB, startingMiB)
             : null;
+        return (transcodes, full);
     }
 
     private void Reserve(GpuOverflowPlacement placement, string? outputPath)
