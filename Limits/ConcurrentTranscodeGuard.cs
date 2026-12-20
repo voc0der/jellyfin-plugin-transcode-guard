@@ -228,32 +228,9 @@ public sealed class ConcurrentTranscodeGuard
         return "job|" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
     }
 
+    // Admitted and not launched yet: it holds its place, or the next start could take it.
     private static bool IsLive(ConcurrentTranscodeSlot slot)
-    {
-        var job = slot.Job;
-
-        // Admitted and not launched yet: it holds its place, or the next start could take it.
-        if (job == null)
-        {
-            return true;
-        }
-
-        if (job.HasExited)
-        {
-            return false;
-        }
-
-        try
-        {
-            return job.Process?.HasExited != true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // A disposed Process throws here. It is gone either way, and a slot that could never
-            // expire would hold the user's place until the server restarts.
-            return false;
-        }
-    }
+        => slot.Job == null || TranscodingJobs.IsRunning(slot.Job);
 
     private async Task DenyAsync(
         TranscodeLimitRequest request,
