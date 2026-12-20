@@ -307,11 +307,40 @@ public sealed class OverflowServersTests : IDisposable
     public async Task TheWakeAddressReplacesTheServersOwn(string? wakeAddress, string expected)
     {
         await SeeThenLoseAsync();
-        _config.OverflowWakeAddress = wakeAddress!;
+        _config.OverflowGpus = [new OverflowGpu { ClientPath = "/a", StatsAddress = Address, WakeAddress = wakeAddress! }];
 
         await Create().ReadAsync(_config, Address, CancellationToken.None);
 
         Assert.Equal([expected + " " + Mac], _wake.Woken);
+    }
+
+    // Entered by hand, so a server that is asleep the first time it is needed wakes too.
+    [Fact]
+    public async Task AServerNeverSeenIsWokenByTheMacAddressOnItsGpu()
+    {
+        _reader.Readings = [];
+        _config.OverflowGpus[0].MacAddress = " 02:00:5E:10:00:01 ";
+        _config.OverflowGpus[0].WakeAddress = "192.0.2.250";
+        _config.OverflowGpus[1].MacAddress = "02:00:5e:10:00:01";
+        _config.OverflowGpus[1].WakeAddress = "192.0.2.250";
+        var servers = Create();
+
+        await servers.ReadAsync(_config, Address, CancellationToken.None);
+
+        Assert.Equal(["192.0.2.250 02:00:5E:10:00:01"], _wake.Woken);
+        Assert.True(servers.IsWaking(Address));
+    }
+
+    [Fact]
+    public async Task GpusWithTheirOwnWakeSettingsEachGetAPacket()
+    {
+        await SeeThenLoseAsync();
+        _config.OverflowGpus[0].MacAddress = "02:00:5e:10:00:01";
+        _config.OverflowGpus[1].WakeAddress = "192.0.2.250";
+
+        await Create().ReadAsync(_config, Address, CancellationToken.None);
+
+        Assert.Equal(["gpu.example 02:00:5e:10:00:01", "192.0.2.250 " + Mac], _wake.Woken);
     }
 
     // A server that never comes up must not keep viewers waiting for it, however often they try.
@@ -347,7 +376,7 @@ public sealed class OverflowServersTests : IDisposable
 
         Assert.Empty(_wake.Woken);
         Assert.False(_store.Open().Recall(Address).Count > 0);
-        Assert.Contains(_logger.Entries, entry => entry.Message.Contains("has never answered with its network address", StringComparison.Ordinal));
+        Assert.Contains(_logger.Entries, entry => entry.Message.Contains("no MAC address is set for its GPUs", StringComparison.Ordinal));
     }
 
     [Fact]

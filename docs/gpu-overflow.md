@@ -14,9 +14,17 @@ In the examples, `192.168.1.20` is the server with the spare GPUs and `192.168.1
 
 ## What goes there
 
-H.264 and HEVC output from a file on the Jellyfin server. Everything else is refused as before:
+Transcodes of a file on the Jellyfin server, to the formats ticked for each GPU. H.264 and HEVC are ticked
+by default. Tick AV1 for a card that encodes it, which NVIDIA cards do from the RTX 40 series on.
 
-- AV1 output, and AV1 or 4:2:2 / 4:4:4 sources, which older NVIDIA cards cannot handle
+When this server is nearly full and a video starts, the formats those GPUs may take move to the front of
+the player's list. So Jellyfin can keep encoding AV1 here and still send HEVC there. The format is set when a
+video starts, so one already playing in AV1 can't move to a card without it.
+
+Everything else is refused as before:
+
+- videos for a player that only accepts formats no overflow GPU may take
+- AV1 sources, unless AV1 is ticked, and 4:2:2 / 4:4:4 sources
 - streams Jellyfin reads from a URL, such as most Live TV
 - anything when Jellyfin itself is set to a GPU other than index 0
 
@@ -160,8 +168,10 @@ below that.
 
 ## Waking the server
 
-Transcode Guard learns the server's MAC address the first time it answers, and keeps it across restarts.
-From then on, a server that does not answer is sent a Wake-on-LAN packet when Jellyfin's own GPU has
+Enter the **MAC address** of the network card that wakes the server on each of its GPUs. Left empty,
+Transcode Guard uses the addresses the server reported while it was awake, so it has to have answered once.
+
+A server that does not answer is sent a Wake-on-LAN packet when Jellyfin's own GPU has
 less room left than one heavy 4K HDR transcode, and again when a transcode is refused. Waking takes
 longer than players wait, so a transcode that finds it asleep does not start, and the viewer is shown
 the **Waking Message**, which asks them to try the video again.
@@ -212,9 +222,7 @@ wakes it. Have the Docker host turn it into a broadcast instead:
    [Install]
    WantedBy=multi-user.target
    ```
-3. Enter `192.168.1.250` as the **Wake address**.
-
-The packet names every network card the server reported, so it does not matter which of them wakes it.
+3. Enter `192.168.1.250` as the **Wake address** of each GPU in that server.
 
 **Jellyfin behind a VPN container.** Its kill switch has to let through TCP to the server's ffmpeg-over-ip
 and stats ports, and UDP to port 9 of the wake address.

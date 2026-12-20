@@ -275,16 +275,9 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>
     /// Gets or sets a value indicating whether an overflow server that does not answer is sent a
-    /// Wake-on-LAN packet. Does nothing until the server has been reached once: that is how its
-    /// network address is learned.
+    /// Wake-on-LAN packet. Needs its MAC address, entered on the GPU or reported by the server.
     /// </summary>
     public bool WakeOverflowServers { get; set; } = true;
-
-    /// <summary>
-    /// Gets or sets where Wake-on-LAN packets are sent instead of the server's own address. Needed
-    /// when the network card that wakes the server is not the one it is reached through.
-    /// </summary>
-    public string OverflowWakeAddress { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the popup title shown instead of <see cref="GpuGuardDeniedHeader"/> while an
@@ -380,6 +373,33 @@ public class OverflowGpu
     /// before its memory is full, and then every stream on it stutters.
     /// </summary>
     public int MaxTranscodes { get; set; } = 3;
+
+    /// <summary>
+    /// Gets or sets the MAC address of the network card that wakes this GPU's server. When empty, the
+    /// ones the server reported while it was awake are used.
+    /// </summary>
+    public string MacAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets where the Wake-on-LAN packet is sent, when not to the server's own address. Needed
+    /// when the network card that wakes the server is not the one it is reached through.
+    /// </summary>
+    public string WakeAddress { get; set; } = string.Empty;
+
+    /// Gets or sets a value indicating whether transcodes to H.264 may go to this GPU.
+    /// </summary>
+    public bool AllowH264 { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether transcodes to HEVC may go to this GPU.
+    /// </summary>
+    public bool AllowHevc { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether transcodes to and from AV1 may go to this GPU. Off by
+    /// default: NVIDIA cards encode it from the RTX 40 series on.
+    /// </summary>
+    public bool AllowAv1 { get; set; } = false;
 }
 
 public class UserConcurrentTranscodeLimit

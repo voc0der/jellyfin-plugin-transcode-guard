@@ -87,7 +87,9 @@ async function expectPageShows(page, config, users) {
     await expect(overflowGpus(page)).toHaveCount(config.OverflowGpus.length);
     for (const [index, gpu] of config.OverflowGpus.entries()) {
         for (const [property, value] of Object.entries(gpu)) {
-            await expect(overflowField(page, index, property), `overflow GPU ${index} ${property}`).toHaveValue(String(value));
+            const input = overflowField(page, index, property);
+            const label = `overflow GPU ${index} ${property}`;
+            await (typeof value === 'boolean' ? expect(input, label).toBeChecked({ checked: value }) : expect(input, label).toHaveValue(String(value)));
         }
     }
 }
@@ -99,7 +101,8 @@ async function enterOverflowGpus(page, gpus) {
     await expect(overflowGpus(page)).toHaveCount(gpus.length);
     for (const [index, gpu] of gpus.entries()) {
         for (const [property, value] of Object.entries(gpu)) {
-            await overflowField(page, index, property).fill(String(value));
+            const input = overflowField(page, index, property);
+            await (typeof value === 'boolean' ? setChecked(input, value) : input.fill(String(value)));
         }
     }
 }
@@ -310,6 +313,12 @@ test.describe('saving', () => {
         await expectNothingSaved(page, () => saveButton(page).click());
         await expectTabSelected(page, 'gpu');
         await expect(overflowField(page, 1, 'StatsAddress')).toBeFocused();
+
+        await overflowField(page, 1, 'StatsAddress').fill('192.0.2.10:5051');
+        await overflowField(page, 1, 'MacAddress').fill('not-a-mac');
+        await expectNothingSaved(page, () => saveButton(page).click());
+        await expect(overflowField(page, 1, 'MacAddress')).toBeFocused();
+        await overflowField(page, 1, 'StatsAddress').fill('no-port');
 
         // The overflow stays on inside a guard that is off, so only the outer switch hides it.
         await setChecked(field(page, 'chkEnableGpuResourceGuard'), false);

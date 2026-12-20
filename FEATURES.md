@@ -379,13 +379,14 @@ stay here. [Setup guide](docs/gpu-overflow.md).
 | Client path | That GPU's own copy of the ffmpeg-over-ip client | — |
 | Stats address / GPU index | Where the other server reports its GPUs, and which one this is | — |
 | Maximum transcodes | How many it may run at once, whoever started them | 3 |
+| MAC address | The network card that wakes this GPU's server. Blank uses the ones it reported while awake | blank |
+| Wake address | Where the wake packet goes, when not to the server's own address. [Needed in a container](docs/gpu-overflow.md#waking-the-server) | blank |
+| Formats it may encode | H.264, HEVC and AV1. When this server is full, a player that accepts several gets one that's ticked | H.264 and HEVC |
 | Wake sleeping servers | Sends Wake-on-LAN to one that doesn't answer | On |
-| Wake address | Where that packet goes, when not to the server's own address. [Needed in a container](docs/gpu-overflow.md#waking-the-server) | blank |
 | Waking Title / Waking Message | The popup while one is waking, in place of the refusal's | "Almost ready" |
 
 **This one fails closed.** A GPU that can't be read, is at its maximum, or might
-not run the job isn't used, and the transcode is refused as usual. Only H.264 and
-HEVC output is sent.
+not run the job isn't used, and the transcode is refused as usual.
 
 **Transcodes are spread out.** Each goes to the GPU running the fewest, and to the
 first listed when they're equal.

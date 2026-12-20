@@ -11,6 +11,7 @@ using Jellyfin.Plugin.TranscodeGuard.Sessions;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Plugins;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +37,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<EncoderRoute>();
         serviceCollection.AddSingleton<GpuOverflow>();
         serviceCollection.AddSingleton<GpuResourceGuard>();
+        serviceCollection.AddSingleton<OverflowCodecFilter>();
+        serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<OverflowCodecFilter>());
 
         // One store instance, so the reader in front of FFmpeg and the writer behind playback
         // events share its lock rather than racing each other over the same file.
