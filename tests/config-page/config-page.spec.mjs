@@ -311,6 +311,12 @@ test.describe('saving', () => {
         await expectTabSelected(page, 'gpu');
         await expect(overflowField(page, 1, 'StatsAddress')).toBeFocused();
 
+        await overflowField(page, 1, 'StatsAddress').fill('192.0.2.10:5051');
+        await overflowField(page, 1, 'MacAddress').fill('not-a-mac');
+        await expectNothingSaved(page, () => saveButton(page).click());
+        await expect(overflowField(page, 1, 'MacAddress')).toBeFocused();
+        await overflowField(page, 1, 'StatsAddress').fill('no-port');
+
         // The overflow stays on inside a guard that is off, so only the outer switch hides it.
         await setChecked(field(page, 'chkEnableGpuResourceGuard'), false);
         const sent = await save(page);

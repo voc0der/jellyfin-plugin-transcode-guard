@@ -156,25 +156,40 @@ public sealed class OverflowServers
         }
 
         _nextWakeUtc[address] = _clock() + WakeInterval;
-        var macAddresses = _store.Recall(address);
-        if (macAddresses.Count == 0)
+        var reported = _store.Recall(address);
+        var targets = (config.OverflowGpus ?? Array.Empty<OverflowGpu>())
+            .Where(gpu => string.Equals(gpu?.StatsAddress?.Trim(), address, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(
+                gpu => string.IsNullOrWhiteSpace(gpu.WakeAddress) ? host : gpu.WakeAddress.Trim(),
+                gpu => string.IsNullOrWhiteSpace(gpu.MacAddress) ? reported : [gpu.MacAddress.Trim()],
+                StringComparer.OrdinalIgnoreCase)
+            .Select(target => (Address: target.Key, MacAddresses: target.SelectMany(macs => macs).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()))
+            .Where(target => target.MacAddresses.Length > 0)
+            .ToArray();
+        if (targets.Length == 0)
         {
-            _logger.LogInformation("Overflow server {Address} cannot be woken: it has never answered with its network address", address);
+            _logger.LogInformation("Overflow server {Address} cannot be woken: no MAC address is set for its GPUs, and it has never reported one", address);
             return;
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Math.Max(1, config.GpuCheckTimeoutMilliseconds));
-        var target = string.IsNullOrWhiteSpace(config.OverflowWakeAddress) ? host : config.OverflowWakeAddress.Trim();
+        var sentTo = string.Join(", ", targets.Select(target => target.Address));
         try
         {
-            if (await _wakeOnLan.SendAsync(target, macAddresses, timeout.Token).ConfigureAwait(false) > 0)
+            var sent = 0;
+            foreach (var target in targets)
+            {
+                sent += await _wakeOnLan.SendAsync(target.Address, target.MacAddresses, timeout.Token).ConfigureAwait(false);
+            }
+
+            if (sent > 0)
             {
                 // Counted from the first packet, or a dead server would be "waking" for as long as
                 // someone keeps trying.
                 var now = _clock();
                 _wakingSinceUtc.AddOrUpdate(address, now, (_, since) => now - since < WakingRetryWindow ? since : now);
-                _logger.LogInformation("Overflow server {Address} does not answer; sent a Wake-on-LAN packet to {Target}", address, target);
+                _logger.LogInformation("Overflow server {Address} does not answer; sent a Wake-on-LAN packet to {Target}", address, sentTo);
                 return;
             }
         }
@@ -183,6 +198,6 @@ public sealed class OverflowServers
             // Looking up its name took too long. Said below.
         }
 
-        _logger.LogWarning("Overflow server {Address} does not answer, and no Wake-on-LAN packet could be sent to {Target}", address, target);
+        _logger.LogWarning("Overflow server {Address} does not answer, and no Wake-on-LAN packet could be sent to {Target}", address, sentTo);
     }
 }

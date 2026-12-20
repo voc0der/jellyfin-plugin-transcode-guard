@@ -60,7 +60,7 @@ public class PluginConfigurationCompatibilityTests
             OverflowGpus =
             [
                 new OverflowGpu { Name = "GTX 1080 Ti", ClientPath = "/config/foip/1080ti/ffmpeg", StatsAddress = "192.0.2.10:5051" },
-                new OverflowGpu { Name = "P2200", ClientPath = "/config/foip/p2200/ffmpeg", StatsAddress = "192.0.2.10:5051", GpuIndex = 1, MaxTranscodes = 2 }
+                new OverflowGpu { Name = "P2200", ClientPath = "/config/foip/p2200/ffmpeg", StatsAddress = "192.0.2.10:5051", GpuIndex = 1, MaxTranscodes = 2, MacAddress = "02:00:5e:10:00:01", WakeAddress = "192.0.2.250" }
             ]
         });
         using var reader = new StringReader(writer.ToString());
@@ -68,6 +68,7 @@ public class PluginConfigurationCompatibilityTests
 
         Assert.False(config.WakeOverflowServers);
         Assert.Equal(["GTX 1080 Ti 0 3", "P2200 1 2"], config.OverflowGpus.Select(gpu => $"{gpu.Name} {gpu.GpuIndex} {gpu.MaxTranscodes}"));
+        Assert.Equal([" ", "02:00:5e:10:00:01 192.0.2.250"], config.OverflowGpus.Select(gpu => $"{gpu.MacAddress} {gpu.WakeAddress}"));
     }
 
     [Fact]

@@ -121,7 +121,7 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
 - Includes a live session monitor in the plugin settings page.
 - Can broadcast an optional Message of the Day to users at login, with its own user exclusions and client filters.
 - Can refuse an NVIDIA hardware transcode before FFmpeg starts when that job's conservative VRAM budget will not fit.
-- Can send that transcode to [GPUs in another server](docs/gpu-overflow.md) instead, and wake the server when it sleeps.
+- Can send H.264 and HEVC transcodes to [GPUs in another server](docs/gpu-overflow.md) instead, and wake the server when it sleeps.
 - Can stop a transcode that has been left paused past a configurable timeout, so its FFmpeg process stops holding VRAM, an encoder session, and its output files for a viewer who is not coming back.
 
 See here for all [FEATURES.md](FEATURES.md).
