@@ -129,6 +129,68 @@ public sealed class GpuResourceGuard
         CancellationToken cancellationToken)
         => AssessAsync(request, reserveInFlight: true, cancellationToken);
 
+    /// <summary>
+    /// Reorders the codecs a player accepts when this GPU has no room for another heavy transcode, so
+    /// that Jellyfin picks one an overflow GPU may take.
+    /// </summary>
+    /// <remarks>
+    /// Jellyfin encodes to the first codec on the player's list and names it in the playlist. Once
+    /// FFmpeg starts it is too late for another one, so this is asked before there is a playlist.
+    /// </remarks>
+    /// <param name="videoCodecs">The accepted codecs, separated by commas, in the player's order.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The new order, or null to leave it as it is.</returns>
+    internal async Task<string?> PreferOverflowCodecsAsync(string videoCodecs, CancellationToken cancellationToken)
+    {
+        var config = _configurationAccessor();
+        if (_overflow == null || config is not { EnableGpuResourceGuard: true })
+        {
+            return null;
+        }
+
+        var codecs = videoCodecs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (_overflow.PreferCodecs(config, codecs) is not { } preferred)
+        {
+            return null;
+        }
+
+        // There is no command to estimate yet, so this assumes a heavy job. Wrong is harmless: a
+        // lighter one still runs here when it fits, only in the other codec.
+        GpuMemoryQueryResult memory;
+        int inFlightBudgetMiB;
+        await _admissionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            memory = await _gpuMemoryProvider.GetFreeMemoryAsync(
+                config.GpuIndex,
+                config.GpuCheckTimeoutMilliseconds,
+                cancellationToken).ConfigureAwait(false);
+            inFlightBudgetMiB = GetInFlightBudgetMiB(config.GpuIndex, string.Empty, out _);
+        }
+        finally
+        {
+            _admissionGate.Release();
+        }
+
+        if (GpuAdmissionPolicy.Evaluate(config, true, memory, GpuVramEstimator.UnknownSourceFloorMiB, inFlightBudgetMiB) != GpuAdmissionOutcome.Denied)
+        {
+            return null;
+        }
+
+        if (preferred.Length == 0)
+        {
+            _logger.LogInformation("GPU {GpuIndex} is nearly full, and no overflow GPU may take the codecs this player accepts: {Codecs}", config.GpuIndex, videoCodecs);
+            return null;
+        }
+
+        _logger.LogInformation(
+            "GPU {GpuIndex} is nearly full: preferring {Preferred} over {Original}, so that a transcode can go to an overflow GPU",
+            config.GpuIndex,
+            preferred[0],
+            codecs[0]);
+        return string.Join(',', preferred);
+    }
+
     private async Task<GpuAdmissionAttempt> AssessAsync(
         GpuTranscodeRequest request,
         bool reserveInFlight,

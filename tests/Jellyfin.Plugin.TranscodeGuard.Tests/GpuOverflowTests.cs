@@ -235,6 +235,45 @@ public sealed class GpuOverflowTests : IDisposable
         Assert.Contains(_logger.Entries, entry => entry.Message.Contains("the video codec is av1_nvenc", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task AJobOnlyGoesToAGpuThatTakesItsCodec()
+    {
+        _config.OverflowGpus[0].AllowHevc = false;
+
+        Assert.Equal("Second", (await Create().TryPlaceAsync(_config, Request(encoder: "hevc_nvenc"), 512, CancellationToken.None))?.Name);
+    }
+
+    [Theory]
+    [InlineData("av1,hevc,h264", "hevc,h264,av1")]
+    [InlineData("AV1,vp9,h264,h265", "h264,h265,AV1,vp9")]
+    [InlineData("av1", "")]
+    [InlineData("hevc,av1", null)]
+    [InlineData("", null)]
+    public void CodecsAnOverflowGpuMayTakeComeFirst(string accepted, string? expected)
+    {
+        // Asked before Jellyfin has built its transcode manager, so the route is not there yet.
+        var overflow = Create(new EncoderRoute());
+        var codecs = accepted.Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(expected, overflow.PreferCodecs(_config, codecs) is { } preferred ? string.Join(',', preferred) : null);
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("no GPU")]
+    [InlineData("AV1 elsewhere")]
+    public void CodecsStayAsTheyAreWhenThereIsNothingToGain(string setup)
+    {
+        _config.EnableGpuOverflow = setup != "off";
+        _config.OverflowGpus = setup == "no GPU" ? [] : _config.OverflowGpus;
+        if (setup == "AV1 elsewhere")
+        {
+            _config.OverflowGpus[1].AllowAv1 = true;
+        }
+
+        Assert.Null(Create().PreferCodecs(_config, ["av1", "hevc"]));
+    }
+
     // Without the route the client's path would be ignored, and the job would start on this server.
     [Fact]
     public async Task NothingIsPlacedWhileJellyfinsEncoderPathCannotBeRouted()
@@ -334,19 +373,35 @@ public class OverflowEligibilityTests
         + "-noautoscale -map_metadata -1 -map 0:0 -map 0:1 -codec:v:0 h264_nvenc -preset p1 -b:v 4000000 "
         + "-vf \"scale_cuda=format=yuv420p\" -codec:a:0 libfdk_aac -f hls \"/cache/transcodes/a.m3u8\"";
 
-    private static string? Explain(string command = Command, string codec = "hevc", string? pixelFormat = "yuv420p10le")
+    private static string? Explain(string command = Command, string codec = "hevc", string? pixelFormat = "yuv420p10le", OverflowGpu? gpu = null)
         => OverflowEligibility.ExplainIneligible(new GpuTranscodeRequest
         {
             CommandLineArguments = command,
             SourceCodec = codec,
             SourcePixelFormat = pixelFormat
-        });
+        }, gpu ?? new OverflowGpu());
 
     [Theory]
     [InlineData("h264_nvenc")]
     [InlineData("hevc_nvenc")]
     public void WhatEveryNvencGpuCanDoMayGo(string encoder)
         => Assert.Null(Explain(Command.Replace("h264_nvenc", encoder, StringComparison.Ordinal), pixelFormat: null));
+
+    [Theory]
+    [InlineData("h264_nvenc", false, true, true)]
+    [InlineData("hevc_nvenc", true, false, true)]
+    [InlineData("av1_nvenc", true, true, false)]
+    public void ACodecMayOnlyGoWhereTheSettingsAllowIt(string encoder, bool h264, bool hevc, bool av1)
+    {
+        var command = Command.Replace("h264_nvenc", encoder, StringComparison.Ordinal);
+
+        Assert.Equal("the video codec is " + encoder, Explain(command, gpu: new OverflowGpu { AllowH264 = h264, AllowHevc = hevc, AllowAv1 = av1 }));
+        Assert.Null(Explain(command, gpu: new OverflowGpu { AllowH264 = !h264, AllowHevc = !hevc, AllowAv1 = !av1 }));
+    }
+
+    [Fact]
+    public void AGpuThatEncodesAv1AlsoDecodesIt()
+        => Assert.Null(Explain(codec: "av1", gpu: new OverflowGpu { AllowAv1 = true }));
 
     [Fact]
     public void AHardwareDecoderIsNotMistakenForTheEncoder()
@@ -375,5 +430,5 @@ public class OverflowEligibilityTests
 
     [Fact]
     public void AJobWithoutACommandStays()
-        => Assert.NotNull(OverflowEligibility.ExplainIneligible(new GpuTranscodeRequest()));
+        => Assert.NotNull(OverflowEligibility.ExplainIneligible(new GpuTranscodeRequest(), new OverflowGpu()));
 }

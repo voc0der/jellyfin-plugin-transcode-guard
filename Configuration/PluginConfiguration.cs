@@ -385,6 +385,21 @@ public class OverflowGpu
     /// when the network card that wakes the server is not the one it is reached through.
     /// </summary>
     public string WakeAddress { get; set; } = string.Empty;
+
+    /// Gets or sets a value indicating whether transcodes to H.264 may go to this GPU.
+    /// </summary>
+    public bool AllowH264 { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether transcodes to HEVC may go to this GPU.
+    /// </summary>
+    public bool AllowHevc { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether transcodes to and from AV1 may go to this GPU. Off by
+    /// default: NVIDIA cards encode it from the RTX 40 series on.
+    /// </summary>
+    public bool AllowAv1 { get; set; } = false;
 }
 
 public class UserConcurrentTranscodeLimit

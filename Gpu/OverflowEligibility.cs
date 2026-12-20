@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Jellyfin.Plugin.TranscodeGuard.Configuration;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 
@@ -7,9 +8,10 @@ namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 /// Decides whether an FFmpeg command built for this server's GPU can run unchanged on another one.
 /// </summary>
 /// <remarks>
-/// Jellyfin builds one command for one encoder, and that command is not rewritten. What any NVENC
-/// GPU from Pascal on can do is allowed, and everything else stays here: a job sent to a GPU that
-/// cannot run it fails in front of the viewer, where a refusal would have told them why.
+/// Jellyfin builds one command for one encoder, and that command is not rewritten. The settings say
+/// which codecs a GPU takes. Beyond those, what any NVENC GPU from Pascal on can do is allowed, and
+/// everything else stays here: a job sent to a GPU that cannot run it fails in front of the viewer,
+/// where a refusal would have told them why.
 /// </remarks>
 internal static class OverflowEligibility
 {
@@ -17,10 +19,12 @@ internal static class OverflowEligibility
     /// Explains why a transcode has to stay on this server.
     /// </summary>
     /// <param name="request">The pending transcode.</param>
-    /// <returns>The reason, or null when it can run elsewhere.</returns>
-    internal static string? ExplainIneligible(GpuTranscodeRequest request)
+    /// <param name="gpu">The GPU it would go to.</param>
+    /// <returns>The reason, or null when it can run there.</returns>
+    internal static string? ExplainIneligible(GpuTranscodeRequest request, OverflowGpu gpu)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(gpu);
 
         var arguments = request.CommandLineArguments ?? string.Empty;
         var features = NvidiaTranscodeDetector.Analyze(arguments);
@@ -32,7 +36,8 @@ internal static class OverflowEligibility
             return "the command selects a GPU other than index 0";
         }
 
-        if (string.Equals(request.SourceCodec, "av1", StringComparison.OrdinalIgnoreCase))
+        // Every NVENC GPU that encodes AV1 also decodes it.
+        if (!gpu.AllowAv1 && string.Equals(request.SourceCodec, "av1", StringComparison.OrdinalIgnoreCase))
         {
             return "the source is AV1";
         }
@@ -44,10 +49,25 @@ internal static class OverflowEligibility
             return "the source is " + pixelFormat;
         }
 
-        return ExplainIneligible(NvidiaTranscodeDetector.Tokenize(arguments));
+        return ExplainIneligible(NvidiaTranscodeDetector.Tokenize(arguments), gpu);
     }
 
-    private static string? ExplainIneligible(List<string> tokens)
+    /// <summary>
+    /// Returns true when the settings let a GPU take transcodes to a codec.
+    /// </summary>
+    /// <param name="gpu">The GPU.</param>
+    /// <param name="codec">The codec, as Jellyfin and players name it.</param>
+    /// <returns>True when it may go there.</returns>
+    internal static bool Allows(OverflowGpu gpu, string codec)
+        => codec.ToUpperInvariant() switch
+        {
+            "H264" => gpu.AllowH264,
+            "HEVC" or "H265" => gpu.AllowHevc,
+            "AV1" => gpu.AllowAv1,
+            _ => false
+        };
+
+    private static string? ExplainIneligible(List<string> tokens, OverflowGpu gpu)
     {
         var hasEncoder = false;
         for (var i = 0; i + 1 < tokens.Count; i++)
@@ -66,8 +86,9 @@ internal static class OverflowEligibility
             else if (NvidiaTranscodeDetector.IsVideoCodecFlag(tokens[i])
                 && !value.EndsWith("_cuvid", StringComparison.OrdinalIgnoreCase))
             {
-                if (!string.Equals(value, "h264_nvenc", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(value, "hevc_nvenc", StringComparison.OrdinalIgnoreCase))
+                const string EncoderSuffix = "_nvenc";
+                if (!value.EndsWith(EncoderSuffix, StringComparison.OrdinalIgnoreCase)
+                    || !Allows(gpu, value[..^EncoderSuffix.Length]))
                 {
                     return "the video codec is " + value;
                 }

@@ -531,8 +531,9 @@
 
                             <h3>Overflow GPUs</h3>
                             <div class="fieldDescription" style="margin-bottom: 12px;">
-                                When this server's GPU is full, an H.264 or HEVC transcode can go to a GPU in another server.
-                                An AV1 transcode can't: it is refused while this server's GPU is full. Each GPU needs its own copy of the
+                                When this server's GPU is full, a transcode can go to a GPU in another server. A player that
+                                accepts several formats then gets one those GPUs may encode, and a player that accepts none of
+                                them is refused. Each GPU needs its own copy of the
                                 <a is="emby-linkbutton" class="button-link" href="https://github.com/voc0der/jellyfin-plugin-transcode-guard/blob/main/docs/gpu-overflow.md" target="_blank" rel="noopener noreferrer">ffmpeg-over-ip client</a>.
                             </div>
 
@@ -1334,6 +1335,13 @@
                         + '</div>';
                 },
 
+                codecHtml: function(property, label, isChecked) {
+                    return '<label class="emby-checkbox-label" style="display: inline-block; width: auto; margin-right: 24px;">'
+                        + '<input is="emby-checkbox" type="checkbox" data-overflow-field="' + property + '"' + (isChecked ? ' checked' : '') + ' />'
+                        + '<span>' + label + '</span>'
+                        + '</label>';
+                },
+
                 render: function(gpus) {
                     var section = this;
                     document.getElementById('overflowGpuList').innerHTML = (Array.isArray(gpus) ? gpus : []).map(function(gpu, index) {
@@ -1345,6 +1353,13 @@
                             + section.fieldHtml(index, 'MaxTranscodes', 'Maximum transcodes:', 'type="number" required min="1" max="100"', gpu.MaxTranscodes || 3, 'How many it may run at once. Encoders run out of speed before memory, and then every stream stutters.')
                             + section.fieldHtml(index, 'MacAddress', 'MAC address:', 'type="text" pattern="\\s*([0-9A-Fa-f]{2}[:\\-]){5}[0-9A-Fa-f]{2}\\s*" title="Six pairs, like 02:00:5e:10:00:01" placeholder="02:00:5e:10:00:01"', gpu.MacAddress || '', 'The network card that wakes this GPU\'s server. If empty, the cards the server reported while awake are used.')
                             + section.fieldHtml(index, 'WakeAddress', 'Wake address:', 'type="text" placeholder="The server\'s own address"', gpu.WakeAddress || '', 'Where the wake packet is sent. Needed when Jellyfin runs in a container, or when the card that wakes the server is not the one it is reached through.')
+                            + '<div class="inputContainer" role="group" aria-label="Formats it may encode">'
+                            + '<div class="inputLabel inputLabelUnfocused">Formats it may encode:</div>'
+                            + section.codecHtml('AllowH264', 'H.264', gpu.AllowH264 !== false)
+                            + section.codecHtml('AllowHevc', 'HEVC', gpu.AllowHevc !== false)
+                            + section.codecHtml('AllowAv1', 'AV1', gpu.AllowAv1 === true)
+                            + '<div class="fieldDescription">NVIDIA cards encode AV1 from the RTX 40 series on. AV1 videos are only sent to a GPU with AV1 ticked.</div>'
+                            + '</div>'
                             + '<button is="emby-button" type="button" class="raised" data-overflow-remove="' + index + '"><span>Remove</span></button>'
                             + '</div>';
                     }).join('');
@@ -1361,6 +1376,10 @@
                             return isNaN(parsed) || parsed < minimum ? fallback : parsed;
                         };
 
+                        var isChecked = function(property) {
+                            return row.querySelector('[data-overflow-field="' + property + '"]').checked;
+                        };
+
                         return {
                             Name: text('Name'),
                             ClientPath: text('ClientPath'),
@@ -1368,7 +1387,10 @@
                             GpuIndex: number('GpuIndex', 0, 0),
                             MaxTranscodes: number('MaxTranscodes', 1, 3),
                             MacAddress: text('MacAddress'),
-                            WakeAddress: text('WakeAddress')
+                            WakeAddress: text('WakeAddress'),
+                            AllowH264: isChecked('AllowH264'),
+                            AllowHevc: isChecked('AllowHevc'),
+                            AllowAv1: isChecked('AllowAv1')
                         };
                     });
                 }

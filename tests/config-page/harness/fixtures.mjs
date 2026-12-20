@@ -108,8 +108,8 @@ export function configA(users) {
         OverflowWakingHeader: 'Harness A waking title',
         OverflowWakingMessage: 'Harness A: try again in a minute.',
         OverflowGpus: [
-            { Name: 'Harness A first', ClientPath: '/config/foip/a1/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 0, MaxTranscodes: 3, MacAddress: '02:00:5e:10:00:01', WakeAddress: '192.0.2.250' },
-            { Name: 'Harness A second', ClientPath: '/config/foip/a2/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 1, MaxTranscodes: 2, MacAddress: '', WakeAddress: '' }
+            { Name: 'Harness A first', ClientPath: '/config/foip/a1/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 0, MaxTranscodes: 3, MacAddress: '02:00:5e:10:00:01', WakeAddress: '192.0.2.250', AllowH264: true, AllowHevc: true, AllowAv1: false },
+            { Name: 'Harness A second', ClientPath: '/config/foip/a2/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 1, MaxTranscodes: 2, MacAddress: '', WakeAddress: '', AllowH264: false, AllowHevc: true, AllowAv1: true }
         ],
         EnablePausedTranscodeReaper: true,
         PausedTranscodeTimeoutMinutes: 30,
@@ -198,8 +198,8 @@ export function configB(users) {
         OverflowWakingMessage: 'Harness B: nearly there.',
         // The page removes A's first GPU, rewrites the second, and adds one.
         OverflowGpus: [
-            { Name: 'Harness B <kept>', ClientPath: '/config/foip/b1/ffmpeg', StatsAddress: 'gpu.example:5061', GpuIndex: 2, MaxTranscodes: 5, MacAddress: '02-00-5E-10-00-02', WakeAddress: 'wake.example' },
-            { Name: '', ClientPath: '/config/foip/b2/ffmpeg', StatsAddress: '[2001:db8::1]:5051', GpuIndex: 0, MaxTranscodes: 1, MacAddress: '', WakeAddress: '192.0.2.251' }
+            { Name: 'Harness B <kept>', ClientPath: '/config/foip/b1/ffmpeg', StatsAddress: 'gpu.example:5061', GpuIndex: 2, MaxTranscodes: 5, MacAddress: '02-00-5E-10-00-02', WakeAddress: 'wake.example', AllowH264: true, AllowHevc: false, AllowAv1: true },
+            { Name: '', ClientPath: '/config/foip/b2/ffmpeg', StatsAddress: '[2001:db8::1]:5051', GpuIndex: 0, MaxTranscodes: 1, MacAddress: '', WakeAddress: '192.0.2.251', AllowH264: false, AllowHevc: false, AllowAv1: false }
         ],
         EnablePausedTranscodeReaper: false,
         PausedTranscodeTimeoutMinutes: 40,

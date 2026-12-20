@@ -14,9 +14,17 @@ In the examples, `192.168.1.20` is the server with the spare GPUs and `192.168.1
 
 ## What goes there
 
-H.264 and HEVC output from a file on the Jellyfin server. Everything else is refused as before:
+Transcodes of a file on the Jellyfin server, to the formats ticked for each GPU. H.264 and HEVC are ticked
+by default. Tick AV1 for a card that encodes it, which NVIDIA cards do from the RTX 40 series on.
 
-- AV1 output, and AV1 or 4:2:2 / 4:4:4 sources, which older NVIDIA cards cannot handle
+When this server is nearly full and a video starts, the formats those GPUs may take move to the front of
+the player's list. So Jellyfin can keep encoding AV1 here and still send HEVC there. The format is set when a
+video starts, so one already playing in AV1 can't move to a card without it.
+
+Everything else is refused as before:
+
+- videos for a player that only accepts formats no overflow GPU may take
+- AV1 sources, unless AV1 is ticked, and 4:2:2 / 4:4:4 sources
 - streams Jellyfin reads from a URL, such as most Live TV
 - anything when Jellyfin itself is set to a GPU other than index 0
 

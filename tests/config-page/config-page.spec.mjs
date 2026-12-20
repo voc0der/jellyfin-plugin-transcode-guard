@@ -87,7 +87,9 @@ async function expectPageShows(page, config, users) {
     await expect(overflowGpus(page)).toHaveCount(config.OverflowGpus.length);
     for (const [index, gpu] of config.OverflowGpus.entries()) {
         for (const [property, value] of Object.entries(gpu)) {
-            await expect(overflowField(page, index, property), `overflow GPU ${index} ${property}`).toHaveValue(String(value));
+            const input = overflowField(page, index, property);
+            const label = `overflow GPU ${index} ${property}`;
+            await (typeof value === 'boolean' ? expect(input, label).toBeChecked({ checked: value }) : expect(input, label).toHaveValue(String(value)));
         }
     }
 }
@@ -99,7 +101,8 @@ async function enterOverflowGpus(page, gpus) {
     await expect(overflowGpus(page)).toHaveCount(gpus.length);
     for (const [index, gpu] of gpus.entries()) {
         for (const [property, value] of Object.entries(gpu)) {
-            await overflowField(page, index, property).fill(String(value));
+            const input = overflowField(page, index, property);
+            await (typeof value === 'boolean' ? setChecked(input, value) : input.fill(String(value)));
         }
     }
 }

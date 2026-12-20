@@ -133,10 +133,35 @@ public sealed class GpuOverflow
     /// <returns>True when the viewer should be told to try again.</returns>
     internal bool IsWaking(PluginConfiguration config, GpuTranscodeRequest request)
         => config is { EnableGpuOverflow: true, WakeOverflowServers: true }
-            && (config.OverflowGpus ?? Array.Empty<OverflowGpu>())
-                .Any(gpu => !string.IsNullOrWhiteSpace(gpu?.ClientPath) && _servers.IsWaking(gpu.StatsAddress?.Trim() ?? string.Empty))
             && _route.IsInstalled
-            && OverflowEligibility.ExplainIneligible(request) == null;
+            && ConfiguredGpus(config).Any(gpu => _servers.IsWaking(gpu.StatsAddress?.Trim() ?? string.Empty)
+                && OverflowEligibility.ExplainIneligible(request, gpu) == null);
+
+    /// <summary>
+    /// Puts the codecs an overflow GPU may take in front of the others a player accepts.
+    /// </summary>
+    /// <param name="config">Plugin configuration.</param>
+    /// <param name="codecs">The accepted codecs, in the player's order.</param>
+    /// <returns>The new order, empty when no GPU may take any of them, or null when nothing has to change.</returns>
+    internal string[]? PreferCodecs(PluginConfiguration config, string[] codecs)
+    {
+        // Not whether the route is installed: that is only known once Jellyfin has built its transcode
+        // manager, which the first stream after a restart has yet to make it do.
+        if (!config.EnableGpuOverflow || codecs.Length == 0)
+        {
+            return null;
+        }
+
+        var gpus = ConfiguredGpus(config).ToArray();
+        var portable = codecs.ToLookup(codec => gpus.Any(gpu => OverflowEligibility.Allows(gpu, codec)));
+        if (gpus.Length == 0 || portable[true].FirstOrDefault() == codecs[0])
+        {
+            return null;
+        }
+
+        // None is dropped: the source may be in one of the others, and is then not encoded at all.
+        return portable[true].Any() ? portable[true].Concat(portable[false]).ToArray() : Array.Empty<string>();
+    }
 
     /// <summary>
     /// Forgets where a stream ran, because this server runs it from here on.
@@ -201,24 +226,31 @@ public sealed class GpuOverflow
 
         try
         {
-            var gpus = (config.OverflowGpus ?? Array.Empty<OverflowGpu>())
-                .Where(gpu => !string.IsNullOrWhiteSpace(gpu?.ClientPath)
-                    && (onlyClientPath == null || string.Equals(gpu.ClientPath.Trim(), onlyClientPath, StringComparison.Ordinal)))
+            var gpus = ConfiguredGpus(config)
+                .Where(gpu => onlyClientPath == null || string.Equals(gpu.ClientPath.Trim(), onlyClientPath, StringComparison.Ordinal))
                 .ToArray();
             if (gpus.Length == 0)
             {
                 return null;
             }
 
-            var reason = _route.IsInstalled
-                ? OverflowEligibility.ExplainIneligible(request)
-                : "this Jellyfin version does not allow it";
-            if (reason == null)
+            var ineligible = gpus.ToLookup(gpu => OverflowEligibility.ExplainIneligible(request, gpu));
+            var eligible = ineligible[null].ToArray();
+            string reason;
+            if (!_route.IsInstalled)
+            {
+                reason = "this Jellyfin version does not allow it";
+            }
+            else if (eligible.Length == 0)
+            {
+                reason = string.Join("; ", ineligible.Select(group => group.Key));
+            }
+            else
             {
                 await _placementGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var (placement, full) = await FindRoomAsync(config, gpus, budgetMiB, cancellationToken).ConfigureAwait(false);
+                    var (placement, full) = await FindRoomAsync(config, eligible, budgetMiB, cancellationToken).ConfigureAwait(false);
                     if (placement != null)
                     {
                         Reserve(placement, request.OutputPath);
@@ -313,6 +345,9 @@ public sealed class GpuOverflow
 
         return (null, string.Join("; ", reasons));
     }
+
+    private static IEnumerable<OverflowGpu> ConfiguredGpus(PluginConfiguration config)
+        => (config.OverflowGpus ?? Array.Empty<OverflowGpu>()).Where(gpu => !string.IsNullOrWhiteSpace(gpu?.ClientPath));
 
     private bool IsResting(string clientPath)
     {
