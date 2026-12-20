@@ -19,7 +19,8 @@ public sealed class OverflowServerStore
     private readonly IApplicationPaths _appPaths;
     private readonly ILogger<OverflowServerStore> _logger;
     private readonly object _lock = new();
-    private Dictionary<string, string[]>? _macAddresses;
+    private readonly Dictionary<string, string[]> _macAddresses = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isLoaded;
 
     public OverflowServerStore(IApplicationPaths applicationPaths, ILogger<OverflowServerStore> logger)
     {
@@ -36,7 +37,8 @@ public sealed class OverflowServerStore
     {
         lock (_lock)
         {
-            return Load().GetValueOrDefault(address) ?? Array.Empty<string>();
+            Load();
+            return _macAddresses.GetValueOrDefault(address) ?? Array.Empty<string>();
         }
     }
 
@@ -54,18 +56,18 @@ public sealed class OverflowServerStore
 
         lock (_lock)
         {
-            var servers = Load();
-            if (servers.TryGetValue(address, out var known) && known.SequenceEqual(macAddresses, StringComparer.OrdinalIgnoreCase))
+            Load();
+            if (_macAddresses.TryGetValue(address, out var known) && known.SequenceEqual(macAddresses, StringComparer.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            servers[address] = macAddresses.ToArray();
+            _macAddresses[address] = macAddresses.ToArray();
             try
             {
                 var path = GetDataFilePath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(servers));
+                File.WriteAllText(path, JsonSerializer.Serialize(_macAddresses));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -78,20 +80,25 @@ public sealed class OverflowServerStore
     private string GetDataFilePath()
         => Path.GetFullPath(Path.Join(_appPaths.DataPath, "plugins", "data", "TranscodeGuard", DataFileName));
 
-    private Dictionary<string, string[]> Load()
+    private void Load()
     {
-        if (_macAddresses != null)
+        if (_isLoaded)
         {
-            return _macAddresses;
+            return;
         }
 
-        Dictionary<string, string[]>? saved = null;
+        _isLoaded = true;
         try
         {
             var path = GetDataFilePath();
-            if (File.Exists(path))
+            if (!File.Exists(path))
             {
-                saved = JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path));
+                return;
+            }
+
+            foreach (var (address, macAddresses) in JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(path)) ?? new())
+            {
+                _macAddresses[address] = macAddresses;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -99,7 +106,5 @@ public sealed class OverflowServerStore
             // Learned again the next time the server answers.
             _logger.LogError(ex, "Could not read the saved overflow servers");
         }
-
-        return _macAddresses = new Dictionary<string, string[]>(saved ?? new(), StringComparer.OrdinalIgnoreCase);
     }
 }

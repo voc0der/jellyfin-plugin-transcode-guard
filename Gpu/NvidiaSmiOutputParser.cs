@@ -65,9 +65,8 @@ internal static class NvidiaSmiOutputParser
     {
         var readings = new List<OverflowGpuReading>();
         var macAddresses = new List<string>();
-        foreach (var line in (output ?? string.Empty).Split('\n'))
+        foreach (var columns in (output ?? string.Empty).Split('\n').Select(line => line.Split(',')))
         {
-            var columns = line.Split(',');
             if (columns.Length >= 4
                 && TryParseCount(columns[0], out var index)
                 && TryParseCount(columns[1], out var freeMiB)

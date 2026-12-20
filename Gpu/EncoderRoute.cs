@@ -45,10 +45,10 @@ public sealed class EncoderRoute
             return null;
         }
 
-        var routed = DispatchProxy.Create<IMediaEncoder, RoutedMediaEncoder>();
-        ((RoutedMediaEncoder)(object)routed).Initialize(encoder, () => _encoderPath.Value);
+        var routed = DispatchProxy.Create(typeof(IMediaEncoder), typeof(RoutedMediaEncoder));
+        ((RoutedMediaEncoder)routed).Initialize(encoder, () => _encoderPath.Value);
         IsInstalled = true;
-        return routed;
+        return (IMediaEncoder)routed;
     }
 
     /// <summary>
