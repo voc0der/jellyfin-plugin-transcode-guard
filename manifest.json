@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.61",
+        "changelog": "## What's Changed\n\n- feat(gpu): spread overflow transcodes over the GPUs (b82b8d8)\n- refactor(gpu): settle the CodeQL notes on the overflow (50df672)\n- feat(gpu): send transcodes that do not fit to GPUs in another server (8da2bda)\n- refactor(limits): share the check for a job that is still running (f411990)\n- refactor(gpu): run short commands outside the nvidia-smi provider (9fc90a2)\n- chore(release): update the plugin catalogue for 1.0.1.60 (cab4895)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.60...1.0.1.61\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.61/Transcode_Guard_1.0.1.61.zip",
+        "checksum": "84769dd5126458d7db87681652d23a97",
+        "timestamp": "2026-12-20T14:08:09Z"
+      },
+      {
         "version": "1.0.1.60",
         "changelog": "## What's Changed\n\n- test(coverage): cover the tick, calibration, guard fallbacks and message edges, and hold 98.5% (ccd6f38)\n- refactor(monitor): drop a catch Task.Run never reaches (27f038f)\n- refactor(browser): search for the injector over a list of assemblies (f708ce7)\n- refactor(monitor): read a session's last activity directly (d25da5d)\n- test(coverage): cover the production wiring and failure paths, and hold 95% (12c0440)\n- refactor(events): catch each failure in the event store once (f6d2956)\n- chore(deps): update all non-major dependencies (#113) (b042575)\n- chore(release): update the plugin catalogue for 1.0.1.59 (9e3627e)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.59...1.0.1.60\n",
         "targetAbi": "12.0.0.0",
