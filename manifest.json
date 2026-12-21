@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.63",
+        "changelog": "## What's Changed\n\n- fix(gpu): wake an overflow server only when a transcode is refused (dad2ebd)\n- chore(release): update the plugin catalogue for 1.0.1.62 (f724d8c)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.62...1.0.1.63\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.63/Transcode_Guard_1.0.1.63.zip",
+        "checksum": "eb1e023c127ebec310ae7cae7c3d9f90",
+        "timestamp": "2026-12-21T20:37:54Z"
+      },
+      {
         "version": "1.0.1.62",
         "changelog": "## What's Changed\n\n- fix(gpu): log only known codec names from a player's request (7edeffc)\n- feat(gpu): choose which codecs each overflow GPU takes (4356a42)\n- feat(gpu): give each overflow GPU its own MAC and wake address (2bf0ec0)\n- chore(release): update the plugin catalogue for 1.0.1.61 (31f279d)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.61...1.0.1.62\n",
         "targetAbi": "12.0.0.0",
