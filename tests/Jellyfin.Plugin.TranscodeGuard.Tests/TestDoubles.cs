@@ -59,6 +59,8 @@ internal sealed class RecordingClientMessageService : IClientMessageService
         _sessionsByDeviceId[session.DeviceId] = session;
     }
 
+    public void RemoveSession(SessionInfo session) => _sessionsByDeviceId.Remove(session.DeviceId);
+
     public SessionInfo? ResolveSession(string? deviceId, Guid userId, Guid itemId)
     {
         if (deviceId == null)
@@ -522,11 +524,14 @@ internal sealed class FakeOverflowClientProbe : IOverflowClientProbe
 
     public List<string> Asked { get; } = new();
 
+    public Action OnAsked { get; set; } = () => { };
+
     public int LastTimeoutMilliseconds { get; private set; }
 
     public Task<string?> ExplainUnusableAsync(string clientPath, int timeoutMilliseconds, CancellationToken cancellationToken)
     {
         Asked.Add(clientPath);
+        OnAsked();
         LastTimeoutMilliseconds = timeoutMilliseconds;
         return Task.FromResult(Unusable.GetValueOrDefault(clientPath));
     }

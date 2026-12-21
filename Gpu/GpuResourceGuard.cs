@@ -55,6 +55,7 @@ public sealed class GpuResourceGuard
     private readonly ILogger<GpuResourceGuard> _logger;
     private readonly Func<PluginConfiguration?> _configurationAccessor;
     private readonly GpuOverflow? _overflow;
+    private readonly OverflowReadyNotice? _readyNotice;
 
     private readonly Dictionary<string, DateTimeOffset> _lastRefusalUtc = new(StringComparer.Ordinal);
     private readonly Dictionary<string, InFlightReservation> _inFlightReservations = new(StringComparer.Ordinal);
@@ -69,8 +70,9 @@ public sealed class GpuResourceGuard
         IGpuMemoryProvider gpuMemoryProvider,
         IClientMessageService clientMessageService,
         ILogger<GpuResourceGuard> logger,
-        GpuOverflow? overflow = null)
-        : this(gpuMemoryProvider, clientMessageService, logger, () => Plugin.Instance?.Configuration, overflow)
+        GpuOverflow? overflow = null,
+        OverflowReadyNotice? readyNotice = null)
+        : this(gpuMemoryProvider, clientMessageService, logger, () => Plugin.Instance?.Configuration, overflow, readyNotice)
     {
     }
 
@@ -79,7 +81,8 @@ public sealed class GpuResourceGuard
         IClientMessageService clientMessageService,
         ILogger<GpuResourceGuard> logger,
         Func<PluginConfiguration?> configurationAccessor,
-        GpuOverflow? overflow = null)
+        GpuOverflow? overflow = null,
+        OverflowReadyNotice? readyNotice = null)
         : this(
             gpuMemoryProvider,
             clientMessageService,
@@ -87,7 +90,8 @@ public sealed class GpuResourceGuard
             configurationAccessor,
             DefaultNotificationQuietPeriod,
             () => DateTimeOffset.UtcNow,
-            overflow)
+            overflow,
+            readyNotice)
     {
     }
 
@@ -98,7 +102,8 @@ public sealed class GpuResourceGuard
         Func<PluginConfiguration?> configurationAccessor,
         TimeSpan notificationQuietPeriod,
         Func<DateTimeOffset> clock,
-        GpuOverflow? overflow = null)
+        GpuOverflow? overflow = null,
+        OverflowReadyNotice? readyNotice = null)
     {
         _gpuMemoryProvider = gpuMemoryProvider;
         _clientMessageService = clientMessageService;
@@ -107,6 +112,7 @@ public sealed class GpuResourceGuard
         _notificationQuietPeriod = notificationQuietPeriod;
         _clock = clock;
         _overflow = overflow;
+        _readyNotice = readyNotice;
     }
 
     /// <summary>
@@ -124,10 +130,18 @@ public sealed class GpuResourceGuard
     /// <summary>
     /// Decides whether Jellyfin may launch and reserves the job's budget until FFmpeg allocates it.
     /// </summary>
-    internal Task<GpuAdmissionAttempt> TryReserveAsync(
+    internal async Task<GpuAdmissionAttempt> TryReserveAsync(
         GpuTranscodeRequest request,
         CancellationToken cancellationToken)
-        => AssessAsync(request, reserveInFlight: true, cancellationToken);
+    {
+        var attempt = await AssessAsync(request, reserveInFlight: true, cancellationToken).ConfigureAwait(false);
+        if (attempt.IsAdmitted)
+        {
+            _readyNotice?.Forget(request);
+        }
+
+        return attempt;
+    }
 
     /// <summary>
     /// Reorders the codecs a player accepts when this GPU has no room for another heavy transcode, so
@@ -459,7 +473,7 @@ public sealed class GpuResourceGuard
             : Fallback(config.GpuGuardDeniedMessage, DefaultDeniedMessage);
 
         // Delivery is best effort. A client that cannot show a popup is still refused.
-        await _clientMessageService.SendMessageAsync(
+        var delivered = await _clientMessageService.SendMessageAsync(
             session,
             new MessageCommand
             {
@@ -474,6 +488,12 @@ public sealed class GpuResourceGuard
             config.EnableLogging,
             _logger,
             cancellationToken).ConfigureAwait(false);
+
+        // Only a viewer who was asked to wait is told that the wait is over.
+        if (delivered && overflowIsWaking && _readyNotice != null)
+        {
+            _ = _readyNotice.FollowAsync(request, estimate.BudgetMiB);
+        }
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
@@ -22,6 +23,9 @@ public sealed class TcpOverflowGpuReader : IOverflowGpuReader
     private const int MaxReplyBytes = 16 * 1024;
 
     private readonly ILogger<TcpOverflowGpuReader> _logger;
+
+    // A server that is waking is asked every few seconds. Only the first silence is worth a warning.
+    private readonly ConcurrentDictionary<string, bool> _silent = new(StringComparer.OrdinalIgnoreCase);
 
     public TcpOverflowGpuReader(ILogger<TcpOverflowGpuReader> logger)
     {
@@ -49,6 +53,7 @@ public sealed class TcpOverflowGpuReader : IOverflowGpuReader
             await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
             var reply = await ReadReplyAsync(client.GetStream(), timeout.Token).ConfigureAwait(false);
             var reading = NvidiaSmiOutputParser.ParseOverflowServer(reply);
+            _silent.TryRemove(address, out _);
             if (reading.Gpus.Count == 0)
             {
                 _logger.LogWarning("Overflow GPU stats address {Address} answered without any readable GPU", address);
@@ -61,7 +66,8 @@ public sealed class TcpOverflowGpuReader : IOverflowGpuReader
         {
             // Asleep, off, or blocked by a firewall: an ordinary state for a second server, and
             // the transcode is simply not sent there.
-            _logger.LogWarning(
+            _logger.Log(
+                _silent.TryAdd(address, true) ? LogLevel.Warning : LogLevel.Debug,
                 "Overflow GPU stats address {Address} could not be read ({Reason})",
                 address,
                 ex is OperationCanceledException ? "timed out" : ex.Message);

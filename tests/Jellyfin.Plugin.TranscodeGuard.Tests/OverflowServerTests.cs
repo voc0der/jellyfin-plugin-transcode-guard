@@ -95,8 +95,12 @@ public class TcpOverflowGpuReaderTests
             port = ((IPEndPoint)listener.LocalEndpoint).Port;
         }
 
-        Assert.Empty((await new TcpOverflowGpuReader(_logger).ReadAsync("127.0.0.1:" + port, 2000, CancellationToken.None)).Gpus);
-        Assert.Contains(_logger.Entries, entry => entry.Message.Contains("could not be read", StringComparison.Ordinal));
+        // Asked every few seconds while it wakes, it is only worth one warning.
+        var reader = new TcpOverflowGpuReader(_logger);
+        Assert.Empty((await reader.ReadAsync("127.0.0.1:" + port, 2000, CancellationToken.None)).Gpus);
+        Assert.Empty((await reader.ReadAsync("127.0.0.1:" + port, 2000, CancellationToken.None)).Gpus);
+        Assert.All(_logger.Entries, entry => Assert.Contains("could not be read", entry.Message, StringComparison.Ordinal));
+        Assert.Equal([LogLevel.Warning, LogLevel.Debug], _logger.Entries.Select(entry => entry.Level));
     }
 
     [Fact]

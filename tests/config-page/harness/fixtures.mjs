@@ -107,6 +107,10 @@ export function configA(users) {
         WakeOverflowServers: true,
         OverflowWakingHeader: 'Harness A waking title',
         OverflowWakingMessage: 'Harness A: try again in a minute.',
+        OverflowReadyHeader: 'Harness A ready title',
+        OverflowReadyMessage: 'Harness A: play it now.',
+        OverflowFailedHeader: 'Harness A failed title',
+        OverflowFailedMessage: 'Harness A: it did not wake.',
         OverflowGpus: [
             { Name: 'Harness A first', ClientPath: '/config/foip/a1/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 0, MaxTranscodes: 3, MacAddress: '02:00:5e:10:00:01', WakeAddress: '192.0.2.250', AllowH264: true, AllowHevc: true, AllowAv1: false },
             { Name: 'Harness A second', ClientPath: '/config/foip/a2/ffmpeg', StatsAddress: '192.0.2.10:5051', GpuIndex: 1, MaxTranscodes: 2, MacAddress: '', WakeAddress: '', AllowH264: false, AllowHevc: true, AllowAv1: true }
@@ -196,6 +200,10 @@ export function configB(users) {
         WakeOverflowServers: false,
         OverflowWakingHeader: 'Harness B waking title',
         OverflowWakingMessage: 'Harness B: nearly there.',
+        OverflowReadyHeader: 'Harness B ready title',
+        OverflowReadyMessage: 'Harness B: off you go.',
+        OverflowFailedHeader: 'Harness B failed title',
+        OverflowFailedMessage: 'Harness B: stop waiting.',
         // The page removes A's first GPU, rewrites the second, and adds one.
         OverflowGpus: [
             { Name: 'Harness B <kept>', ClientPath: '/config/foip/b1/ffmpeg', StatsAddress: 'gpu.example:5061', GpuIndex: 2, MaxTranscodes: 5, MacAddress: '02-00-5E-10-00-02', WakeAddress: 'wake.example', AllowH264: true, AllowHevc: false, AllowAv1: true },
@@ -284,6 +292,10 @@ export const FIELDS = [
     { tab: 'gpu', id: 'chkWakeOverflowServers', prop: 'WakeOverflowServers', kind: 'checkbox' },
     { tab: 'gpu', id: 'txtOverflowWakingHeader', prop: 'OverflowWakingHeader', kind: 'text' },
     { tab: 'gpu', id: 'txtOverflowWakingMessage', prop: 'OverflowWakingMessage', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowReadyHeader', prop: 'OverflowReadyHeader', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowReadyMessage', prop: 'OverflowReadyMessage', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowFailedHeader', prop: 'OverflowFailedHeader', kind: 'text' },
+    { tab: 'gpu', id: 'txtOverflowFailedMessage', prop: 'OverflowFailedMessage', kind: 'text' },
     // Before the guard's own switch, which hides this one.
     { tab: 'gpu', id: 'chkEnableGpuOverflow', prop: 'EnableGpuOverflow', kind: 'toggle', options: 'gpuOverflowOptions' },
     { tab: 'gpu', id: 'chkEnableGpuResourceGuard', prop: 'EnableGpuResourceGuard', kind: 'toggle', options: 'gpuGuardOptions' },

@@ -22,9 +22,9 @@ public sealed class OverflowServers
     // A server takes longer than this to wake, so a packet that got lost is made up for in time.
     private static readonly TimeSpan WakeInterval = TimeSpan.FromSeconds(15);
 
-    // Long enough to start from switched off. A server that is still silent then is not coming, and
-    // nobody should be told to keep waiting for it until it has been left alone for a while.
-    private static readonly TimeSpan WakingWindow = TimeSpan.FromMinutes(3);
+    // A server that is still silent after this is not coming: whoever waits for it is told so, and
+    // nobody else is asked to wait for it until it has been left alone for a while.
+    internal static readonly TimeSpan WakingWindow = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan WakingRetryWindow = TimeSpan.FromMinutes(10);
 
     private readonly IOverflowGpuReader _reader;

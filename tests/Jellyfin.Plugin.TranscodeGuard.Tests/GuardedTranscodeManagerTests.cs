@@ -977,7 +977,7 @@ public class GuardedTranscodeManagerTests
         new PluginServiceRegistrator().RegisterServices(services, null!);
 
         Assert.Null(PluginServiceRegistrator.DecorationFailure);
-        foreach (var type in new[] { typeof(IClientMessageService), typeof(IGpuMemoryProvider), typeof(TranscodeEventStore), typeof(PrerollVideos), typeof(IOverflowGpuReader), typeof(IOverflowClientProbe), typeof(IWakeOnLan), typeof(OverflowServerStore), typeof(OverflowServers), typeof(EncoderRoute), typeof(GpuOverflow) })
+        foreach (var type in new[] { typeof(IClientMessageService), typeof(IGpuMemoryProvider), typeof(TranscodeEventStore), typeof(PrerollVideos), typeof(IOverflowGpuReader), typeof(IOverflowClientProbe), typeof(IWakeOnLan), typeof(OverflowServerStore), typeof(OverflowServers), typeof(EncoderRoute), typeof(GpuOverflow), typeof(OverflowReadyNotice) })
         {
             Assert.Contains(services, service => service.ServiceType == type && service.Lifetime == ServiceLifetime.Singleton);
         }

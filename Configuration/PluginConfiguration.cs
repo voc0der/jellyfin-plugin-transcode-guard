@@ -292,6 +292,30 @@ public class PluginConfiguration : BasePluginConfiguration
     public string OverflowWakingMessage { get; set; } = "Additional resources are waking up for this video. Please try it again in a minute.";
 
     /// <summary>
+    /// Gets or sets the title of the popup sent after the waking one, once an overflow GPU can take
+    /// the transcode.
+    /// </summary>
+    public string OverflowReadyHeader { get; set; } = "Ready to play";
+
+    /// <summary>
+    /// Gets or sets the body of the popup sent after the waking one, once an overflow GPU can take
+    /// the transcode.
+    /// </summary>
+    public string OverflowReadyMessage { get; set; } = "The additional resources are awake. You can play the video now.";
+
+    /// <summary>
+    /// Gets or sets the title of the popup sent after the waking one, when no overflow GPU could take
+    /// the transcode within three minutes.
+    /// </summary>
+    public string OverflowFailedHeader { get; set; } = "Not available";
+
+    /// <summary>
+    /// Gets or sets the body of the popup sent after the waking one, when no overflow GPU could take
+    /// the transcode within three minutes.
+    /// </summary>
+    public string OverflowFailedMessage { get; set; } = "The additional resources did not wake up in time. Please try again later or use Direct Play.";
+
+    /// <summary>
     /// Gets or sets a value indicating whether transcodes left paused past
     /// <see cref="PausedTranscodeTimeoutMinutes"/> are stopped. Defaults to off so upgrading the
     /// plugin cannot start ending anyone's playback on its own.

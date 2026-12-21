@@ -571,6 +571,30 @@
                                     <textarea id="txtOverflowWakingMessage" name="txtOverflowWakingMessage" rows="3" class="emby-input"></textarea>
                                     <div class="fieldDescription">Replaces the refusal message for up to 3 minutes after the first Wake-on-LAN packet. Tell the viewer to try the video again.</div>
                                 </div>
+
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowReadyHeader">Ready Title:</label>
+                                    <input type="text" id="txtOverflowReadyHeader" name="txtOverflowReadyHeader" class="emby-input" />
+                                    <div class="fieldDescription">Sent to a viewer who got the waking message, once the server is awake.</div>
+                                </div>
+
+                                <div class="selectContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowReadyMessage">Ready Message:</label>
+                                    <textarea id="txtOverflowReadyMessage" name="txtOverflowReadyMessage" rows="3" class="emby-input"></textarea>
+                                    <div class="fieldDescription">Tell the viewer that the video can be played now. Not sent if they already started something.</div>
+                                </div>
+
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowFailedHeader">Failed Title:</label>
+                                    <input type="text" id="txtOverflowFailedHeader" name="txtOverflowFailedHeader" class="emby-input" />
+                                    <div class="fieldDescription">Sent to a viewer who got the waking message, when the server is not ready after 3 minutes.</div>
+                                </div>
+
+                                <div class="selectContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="txtOverflowFailedMessage">Failed Message:</label>
+                                    <textarea id="txtOverflowFailedMessage" name="txtOverflowFailedMessage" rows="3" class="emby-input"></textarea>
+                                    <div class="fieldDescription">Tell the viewer to stop waiting. Not sent if they already started something.</div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1947,6 +1971,10 @@
                     document.getElementById('chkWakeOverflowServers').checked = config.WakeOverflowServers === true;
                     document.getElementById('txtOverflowWakingHeader').value = config.OverflowWakingHeader || '';
                     document.getElementById('txtOverflowWakingMessage').value = config.OverflowWakingMessage || '';
+                    document.getElementById('txtOverflowReadyHeader').value = config.OverflowReadyHeader || '';
+                    document.getElementById('txtOverflowReadyMessage').value = config.OverflowReadyMessage || '';
+                    document.getElementById('txtOverflowFailedHeader').value = config.OverflowFailedHeader || '';
+                    document.getElementById('txtOverflowFailedMessage').value = config.OverflowFailedMessage || '';
                     document.getElementById('chkEnablePausedTranscodeReaper').checked = config.EnablePausedTranscodeReaper === true;
                     document.getElementById('txtPausedTranscodeTimeoutMinutes').value = PausedReaperSection.numberOrDefault(config.PausedTranscodeTimeoutMinutes, 25);
                     document.getElementById('txtPausedTranscodeWarningMinutes').value = PausedReaperSection.numberOrDefault(config.PausedTranscodeWarningMinutes, 2);
@@ -2043,6 +2071,10 @@
                     config.WakeOverflowServers = document.getElementById('chkWakeOverflowServers').checked;
                     config.OverflowWakingHeader = document.getElementById('txtOverflowWakingHeader').value;
                     config.OverflowWakingMessage = document.getElementById('txtOverflowWakingMessage').value;
+                    config.OverflowReadyHeader = document.getElementById('txtOverflowReadyHeader').value;
+                    config.OverflowReadyMessage = document.getElementById('txtOverflowReadyMessage').value;
+                    config.OverflowFailedHeader = document.getElementById('txtOverflowFailedHeader').value;
+                    config.OverflowFailedMessage = document.getElementById('txtOverflowFailedMessage').value;
                     config.EnablePausedTranscodeReaper = document.getElementById('chkEnablePausedTranscodeReaper').checked;
                     config.PausedTranscodeTimeoutMinutes = PausedReaperSection.readNumber('txtPausedTranscodeTimeoutMinutes', 25);
                     config.PausedTranscodeWarningMinutes = PausedReaperSection.readNumber('txtPausedTranscodeWarningMinutes', 2);
