@@ -36,6 +36,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<OverflowServers>();
         serviceCollection.AddSingleton<EncoderRoute>();
         serviceCollection.AddSingleton<GpuOverflow>();
+        serviceCollection.AddSingleton<OverflowReadyNotice>();
         serviceCollection.AddSingleton<GpuResourceGuard>();
         serviceCollection.AddSingleton<OverflowCodecFilter>();
         serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<OverflowCodecFilter>());

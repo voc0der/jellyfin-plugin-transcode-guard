@@ -174,7 +174,9 @@ Transcode Guard uses the addresses the server reported while it was awake, so it
 A server that does not answer is sent a Wake-on-LAN packet when a transcode does not fit on Jellyfin's
 own GPU, and not before: it is never woken in case it is needed. Waking takes
 longer than players wait, so a transcode that finds it asleep does not start, and the viewer is shown
-the **Waking Message**, which asks them to try the video again.
+the **Waking Message**, which asks them to try the video again. Transcode Guard then checks every five
+seconds, and sends the **Ready Message** once a GPU there has room and its client answers `-version`. If
+that has not happened after three minutes, it sends the **Failed Message** instead.
 
 The server has to allow it. Enable Wake-on-LAN in its firmware, then in the network card, which forgets
 the setting at every boot:

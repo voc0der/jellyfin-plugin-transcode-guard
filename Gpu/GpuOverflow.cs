@@ -130,6 +130,29 @@ public sealed class GpuOverflow
                 && OverflowEligibility.ExplainIneligible(request, gpu) == null);
 
     /// <summary>
+    /// Returns true when a refused transcode would be placed if it were tried again now.
+    /// </summary>
+    /// <param name="config">Plugin configuration.</param>
+    /// <param name="request">The refused transcode.</param>
+    /// <param name="budgetMiB">Its memory budget.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True when a GPU has room for it and its client answers. Nothing is reserved.</returns>
+    internal async Task<bool> IsReadyAsync(
+        PluginConfiguration config,
+        GpuTranscodeRequest request,
+        int budgetMiB,
+        CancellationToken cancellationToken)
+    {
+        if (!config.EnableGpuOverflow || !_route.IsInstalled)
+        {
+            return false;
+        }
+
+        var eligible = ConfiguredGpus(config).Where(gpu => OverflowEligibility.ExplainIneligible(request, gpu) == null).ToArray();
+        return (await FindRoomAsync(config, eligible, budgetMiB, cancellationToken).ConfigureAwait(false)).Placement != null;
+    }
+
+    /// <summary>
     /// Puts the codecs an overflow GPU may take in front of the others a player accepts.
     /// </summary>
     /// <param name="config">Plugin configuration.</param>

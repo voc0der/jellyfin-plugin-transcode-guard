@@ -384,6 +384,8 @@ stay here. [Setup guide](docs/gpu-overflow.md).
 | Formats it may encode | H.264, HEVC and AV1. When this server is full, a player that accepts several gets one that's ticked | H.264 and HEVC |
 | Wake sleeping servers | Sends Wake-on-LAN to one that doesn't answer | On |
 | Waking Title / Waking Message | The popup while one is waking, in place of the refusal's | "Almost ready" |
+| Ready Title / Ready Message | The popup that follows once it's awake | "Ready to play" |
+| Failed Title / Failed Message | The popup that follows when it isn't ready after three minutes | "Not available" |
 
 **This one fails closed.** A GPU that can't be read, is at its maximum, or might
 not run the job isn't used, and the transcode is refused as usual.
@@ -399,6 +401,11 @@ on at another one.
 fit here, never in case it might be needed. That viewer is asked to try the video
 again in a minute, for up to three minutes. After that, or when their transcode couldn't go there anyway, they
 get the usual refusal.
+
+**Told how it ended.** Everyone who got the waking message gets a second one: ready,
+when a GPU has room for their video and its ffmpeg-over-ip client answers, or failed,
+when that hasn't happened after three minutes. It's skipped if they've already started
+something.
 
 ---
 
