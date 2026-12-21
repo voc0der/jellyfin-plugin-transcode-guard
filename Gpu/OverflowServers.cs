@@ -27,8 +27,6 @@ public sealed class OverflowServers
     private static readonly TimeSpan WakingWindow = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan WakingRetryWindow = TimeSpan.FromMinutes(10);
 
-    private static readonly TimeSpan PrepareInterval = TimeSpan.FromSeconds(30);
-
     private readonly IOverflowGpuReader _reader;
     private readonly IWakeOnLan _wakeOnLan;
     private readonly OverflowServerStore _store;
@@ -39,7 +37,6 @@ public sealed class OverflowServers
     private readonly Dictionary<string, DateTimeOffset> _unreachableUntilUtc = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _nextWakeUtc = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _wakingSinceUtc = new(StringComparer.OrdinalIgnoreCase);
-    private long _nextPrepareTicks;
 
     public OverflowServers(
         IOverflowGpuReader reader,
@@ -113,39 +110,6 @@ public sealed class OverflowServers
     /// <returns>True when trying again shortly is worth it.</returns>
     internal bool IsWaking(string address)
         => _wakingSinceUtc.TryGetValue(address, out var since) && _clock() - since < WakingWindow;
-
-    /// <summary>
-    /// Wakes every sleeping server while there is still room here, because waking takes longer than
-    /// a player waits. Never throws, so the transcode that noticed does not have to wait for it.
-    /// </summary>
-    /// <param name="config">Plugin configuration.</param>
-    /// <returns>A task that ends when every server has been asked.</returns>
-    internal async Task PrepareAsync(PluginConfiguration config)
-    {
-        var now = _clock();
-        var next = Interlocked.Read(ref _nextPrepareTicks);
-        if (!config.WakeOverflowServers
-            || now.UtcTicks < next
-            || Interlocked.CompareExchange(ref _nextPrepareTicks, (now + PrepareInterval).UtcTicks, next) != next)
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (var address in (config.OverflowGpus ?? Array.Empty<OverflowGpu>())
-                .Select(gpu => gpu?.StatsAddress?.Trim())
-                .Where(address => !string.IsNullOrEmpty(address))
-                .Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                await ReadAsync(config, address!, CancellationToken.None).ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _logger.LogError(ex, "Checking the overflow servers failed");
-        }
-    }
 
     private async Task WakeAsync(string address, PluginConfiguration config, CancellationToken cancellationToken)
     {

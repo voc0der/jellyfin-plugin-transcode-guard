@@ -316,20 +316,6 @@ public sealed class GpuOverflowTests : IDisposable
         Assert.Equal(string.Empty, _reader.LastAddress);
     }
 
-    [Fact]
-    public async Task ServersAreOnlyPreparedWhileTheOverflowIsOn()
-    {
-        var overflow = Create();
-
-        _config.EnableGpuOverflow = false;
-        await overflow.PrepareAsync(_config);
-        Assert.Equal(0, _reader.ReadCount);
-
-        _config.EnableGpuOverflow = true;
-        await overflow.PrepareAsync(_config);
-        Assert.Equal(1, _reader.ReadCount);
-    }
-
     // An exception from here would reach the decorator's fail-open catch and start the job on the
     // very GPU that has no room for it.
     [Fact]

@@ -171,8 +171,8 @@ below that.
 Enter the **MAC address** of the network card that wakes the server on each of its GPUs. Left empty,
 Transcode Guard uses the addresses the server reported while it was awake, so it has to have answered once.
 
-A server that does not answer is sent a Wake-on-LAN packet when Jellyfin's own GPU has
-less room left than one heavy 4K HDR transcode, and again when a transcode is refused. Waking takes
+A server that does not answer is sent a Wake-on-LAN packet when a transcode does not fit on Jellyfin's
+own GPU, and not before: it is never woken in case it is needed. Waking takes
 longer than players wait, so a transcode that finds it asleep does not start, and the viewer is shown
 the **Waking Message**, which asks them to try the video again.
 

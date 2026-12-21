@@ -395,10 +395,9 @@ first listed when they're equal.
 back to the same GPU while that has room. If the GPU is lost, the stream carries
 on at another one.
 
-**Waking starts early.** Once this server has less room left than one heavy 4K HDR
-transcode, sleeping servers are woken, so they are up by the time they're needed.
-A viewer who is too early is asked to try the video again in a minute, for up to
-three minutes. After that, or when their transcode couldn't go there anyway, they
+**Waking only when needed.** A sleeping server is woken when a transcode doesn't
+fit here, never in case it might be needed. That viewer is asked to try the video
+again in a minute, for up to three minutes. After that, or when their transcode couldn't go there anyway, they
 get the usual refusal.
 
 ---

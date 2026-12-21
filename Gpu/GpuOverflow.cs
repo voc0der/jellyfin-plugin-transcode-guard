@@ -117,14 +117,6 @@ public sealed class GpuOverflow
         => TryPlaceAsync(config, request, budgetMiB, null, cancellationToken);
 
     /// <summary>
-    /// Has sleeping overflow servers woken, because this server is about to run out of room.
-    /// </summary>
-    /// <param name="config">Plugin configuration.</param>
-    /// <returns>A task that ends when every server has been asked. It never fails.</returns>
-    internal Task PrepareAsync(PluginConfiguration config)
-        => config.EnableGpuOverflow ? _servers.PrepareAsync(config) : Task.CompletedTask;
-
-    /// <summary>
     /// Returns true when a refused transcode is likely to find room shortly, on a server that is
     /// waking. One that may not run there is not told to wait for it.
     /// </summary>
