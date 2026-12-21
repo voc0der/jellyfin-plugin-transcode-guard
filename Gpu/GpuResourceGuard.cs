@@ -335,13 +335,8 @@ public sealed class GpuResourceGuard
                     outcome));
             }
 
+            // Nothing is woken for a transcode that fits: a server woken in case is a server left on.
             overflow?.Forget(request.OutputPath);
-            if (overflow != null
-                && memory is { Success: true } reading
-                && reading.FreeMiB - decisionJobBudgetMiB - inFlightBudgetMiB < GpuVramEstimator.UnknownSourceFloorMiB)
-            {
-                _ = overflow.PrepareAsync(config);
-            }
 
             return new GpuAdmissionAttempt(true, reservation);
         }

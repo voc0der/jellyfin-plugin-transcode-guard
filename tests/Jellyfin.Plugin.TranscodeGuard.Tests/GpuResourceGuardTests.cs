@@ -130,7 +130,7 @@ public class GpuResourceGuardTests
             NullLogger<GpuResourceGuard>.Instance,
             () => config,
             new GpuOverflow(servers, new FakeOverflowClientProbe(), GpuOverflowTests.InstalledRoute(), NullLogger<GpuOverflow>.Instance));
-        await servers.PrepareAsync(config);
+        await servers.ReadAsync(config, "gpu.example:5051", CancellationToken.None);
 
         var attempt = await guard.TryReserveAsync(
             new GpuTranscodeRequest
@@ -150,12 +150,11 @@ public class GpuResourceGuardTests
         Assert.Equal((expectedHeader, expectedText), (command.Header, command.Text));
     }
 
-    // Waking takes longer than a player waits, so it starts while this GPU still has room for the
-    // job at hand but not for another heavy one.
+    // A server woken in case would be left on until it sleeps again, often before it is needed.
     [Theory]
-    [InlineData(8000, 0)]
-    [InlineData(2000, 1)]
-    public async Task AnOverflowServerIsWokenBeforeThisGpuIsFull(int freeMiB, int expectedReads)
+    [InlineData(8000)]
+    [InlineData(1500)]
+    public async Task ATranscodeThatFitsWakesNothing(int freeMiB)
     {
         var config = new PluginConfiguration
         {
@@ -190,7 +189,7 @@ public class GpuResourceGuardTests
         var attempt = await guard.TryReserveAsync(request, CancellationToken.None);
         Assert.True(attempt.IsAdmitted);
         Assert.Null(attempt.Placement);
-        Assert.Equal(expectedReads, reader.ReadCount);
+        Assert.Equal(0, reader.ReadCount);
     }
 
     [Fact]

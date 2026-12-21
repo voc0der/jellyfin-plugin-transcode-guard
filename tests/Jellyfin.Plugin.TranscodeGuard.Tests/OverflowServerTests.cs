@@ -402,7 +402,6 @@ public sealed class OverflowServersTests : IDisposable
         var servers = Create();
 
         await servers.ReadAsync(_config, Address, CancellationToken.None);
-        await servers.PrepareAsync(_config);
 
         Assert.Empty(_wake.Woken);
     }
@@ -435,32 +434,6 @@ public sealed class OverflowServersTests : IDisposable
         Assert.Empty(await Create().ReadAsync(_config, Address, CancellationToken.None));
 
         Assert.Contains(_logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("no Wake-on-LAN packet could be sent", StringComparison.Ordinal));
-    }
-
-    // Two GPUs in one server are one machine to wake.
-    [Fact]
-    public async Task PreparingAsksEachServerOnce_AndNotAgainForAWhile()
-    {
-        var servers = Create();
-
-        await servers.PrepareAsync(_config);
-        await servers.PrepareAsync(_config);
-        Assert.Equal(1, _reader.ReadCount);
-
-        _now += TimeSpan.FromSeconds(30);
-        await servers.PrepareAsync(_config);
-        Assert.Equal(2, _reader.ReadCount);
-    }
-
-    [Fact]
-    public async Task PreparingNeverFails()
-    {
-        _reader.Failure = new InvalidOperationException("boom");
-        await Create().PrepareAsync(_config);
-        Assert.Contains(_logger.Entries, entry => entry.Level == LogLevel.Error);
-
-        _config.OverflowGpus = null!;
-        await Create().PrepareAsync(_config);
     }
 
     [Fact]
