@@ -23,7 +23,7 @@ jobs:
         Configuration/configPage.html
       format-projects: tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj
       test-projects: tests/Jellyfin.Plugin.TranscodeGuard.Tests/Jellyfin.Plugin.TranscodeGuard.Tests.csproj
-      coverage-minimum: 98.5
+      coverage-minimum: 99.5
       page-scripts: |
         Browser/TranscodeGuardBrowser.js
         Configuration/configPage.html

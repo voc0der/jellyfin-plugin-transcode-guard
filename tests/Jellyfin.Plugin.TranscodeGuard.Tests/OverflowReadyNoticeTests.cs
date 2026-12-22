@@ -59,6 +59,21 @@ public sealed class OverflowReadyNoticeTests : IDisposable
         return Task.CompletedTask;
     }
 
+    [Fact]
+    public async Task JellyfinShuttingDownEndsTheWatch()
+    {
+        var lifetime = new TestLifetime();
+        var notice = new OverflowReadyNotice(_overflow, _messages, lifetime, _logger);
+
+        var watch = notice.FollowAsync(Request(), 1408);
+        Assert.False(watch.IsCompleted);
+        await lifetime.StopAsync();
+        await watch.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Empty(_messages.SentMessages);
+        Assert.Empty(_logger.Entries);
+    }
+
     private void Awaken() => _reader.Readings = [new(0, 11164, 0)];
 
     private static GpuTranscodeRequest Request(string encoder = "h264_nvenc") => new()

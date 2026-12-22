@@ -29,6 +29,15 @@ public class NvidiaSmiGpuMemoryProviderTests
     }
 
     [Fact]
+    public async Task RunAsync_WithoutAnExecutableFailsWithoutThrowing()
+    {
+        var result = await ExternalCommand.RunAsync(string.Empty, [], 1000, NullLogger.Instance, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("could not be started", result.FailureReason);
+    }
+
+    [Fact]
     public async Task GetFreeMemoryAsync_NonZeroExitFailsWithoutThrowing()
     {
         using var provider = Create("false");

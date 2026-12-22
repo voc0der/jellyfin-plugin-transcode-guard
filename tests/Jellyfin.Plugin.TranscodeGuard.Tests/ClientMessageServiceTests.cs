@@ -769,6 +769,77 @@ public class ClientMessageServiceTests
         Assert.Equal(1, sends);
     }
 
+    // The first send can still succeed after the session it was for has ended. It counts as
+    // delivered, and nothing follows it.
+    [Fact]
+    public async Task SendMessageAsync_ASessionThatEndsDuringTheSend_IsNotRefreshed()
+    {
+        var session = ActiveSession();
+        var sends = 0;
+        ClientMessageService? service = null;
+        service = new ClientMessageService(
+            () => new[] { session },
+            (_, _, _) =>
+            {
+                sends++;
+                service!.CancelPendingMessages(session);
+                return Task.CompletedTask;
+            },
+            (_, _) => Task.CompletedTask);
+
+        Assert.True(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 15000 }, true, "test", "sticky", false, NullLogger.Instance, CancellationToken.None));
+        await service.DisposeAsync();
+
+        Assert.Equal(1, sends);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_ACancellationCallbackThatThrows_DoesNotStopTheNewerMessage()
+    {
+        var session = ActiveSession();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        await using var service = new ClientMessageService(
+            () => new[] { session },
+            async (_, _, cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    await using var registration = cancellationToken.Register(() => throw new InvalidOperationException("broken callback"));
+                    firstStarted.SetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+            },
+            (_, _) => Task.CompletedTask);
+        var command = new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 };
+
+        var first = service.SendMessageAsync(session, command, false, "test", "first", false, NullLogger.Instance, CancellationToken.None);
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var second = service.SendMessageAsync(session, command, false, "test", "second", false, NullLogger.Instance, CancellationToken.None);
+
+        Assert.False(await first);
+        Assert.True(await second);
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_ASessionWithoutControllers_IsNotReportedDelivered()
+    {
+        var session = ActiveSession();
+        session.SessionControllers = null!;
+        await using var service = new ClientMessageService(() => new[] { session }, (_, _, _) => Task.CompletedTask, (_, _) => Task.CompletedTask);
+
+        Assert.False(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 }, false, "test", "no controllers", false, NullLogger.Instance, CancellationToken.None));
+    }
+
+    // The first message is the send itself, and nothing follows the third.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void GetStickyRefreshDelay_OnlyKnowsTheRefreshes(int sendNumber)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => MessageDeliveryPolicy.GetStickyRefreshDelay(sendNumber));
+    }
+
     [Fact]
     public async Task DisposeAsync_CancelsPendingRefreshesAndWaitsForThem()
     {

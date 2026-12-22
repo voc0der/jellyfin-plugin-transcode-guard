@@ -49,6 +49,17 @@ public class GpuVramEstimatorTests
         Assert.Equal(768, GpuVramEstimator.Estimate(request).BudgetMiB);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void Estimate_AJobWithoutACommandUsesNoGpuBudget(string? arguments)
+    {
+        var request = VideoRequest();
+        request.CommandLineArguments = arguments;
+
+        Assert.Equal(GpuVramEstimate.Zero, GpuVramEstimator.Estimate(request));
+    }
+
     [Fact]
     public void Estimate_ACpuOnlyEncodeUsesNoGpuBudget()
     {

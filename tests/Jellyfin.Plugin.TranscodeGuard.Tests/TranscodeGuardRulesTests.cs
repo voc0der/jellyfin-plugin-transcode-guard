@@ -85,6 +85,15 @@ public class TranscodeGuardRulesTests
     }
 
     [Fact]
+    public void ShouldNagTranscode_NeverNagsWhenNoReasonIsSelected()
+    {
+        var config = new PluginConfiguration { AlertTranscodeReasons = Array.Empty<string>() };
+        var transcode = new TranscodingInfo { TranscodeReasons = TranscodeReason.VideoCodecNotSupported };
+
+        Assert.False(TranscodeGuardRules.ShouldNagTranscode(transcode, config));
+    }
+
+    [Fact]
     public void IsClientAllowed_AllowsAllClientsWhenIncludeListIsEmpty()
     {
         var config = new PluginConfiguration
