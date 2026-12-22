@@ -482,7 +482,9 @@ public class GpuResourceGuardTests
 
         var arguments = Assert.Single(messages.SentExtraArguments);
         Assert.NotNull(arguments);
-        var text = string.Join('\n', arguments.Values);
+
+        // The nag ID is random hex, so any of the numbers below can turn up in it by chance.
+        var text = string.Join('\n', arguments.Where(entry => entry.Key != BrowserNagRules.NagIdArgument).Select(entry => entry.Value));
 
         foreach (var forbidden in new[] { "700", "1500", "nvenc", "cuda", "VRAM", "187", "nvidia-smi" })
         {
