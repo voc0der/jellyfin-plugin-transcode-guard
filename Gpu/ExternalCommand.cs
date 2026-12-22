@@ -57,13 +57,9 @@ internal static class ExternalCommand
             // Covers "not found" and "permission denied" for the executable itself.
             return ExternalCommandResult.Failed($"{executable} is not available ({ex.Message})");
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
         {
             return ExternalCommandResult.Failed($"{executable} could not be started ({ex.Message})");
-        }
-        catch (PlatformNotSupportedException ex)
-        {
-            return ExternalCommandResult.Failed($"{executable} cannot be started on this platform ({ex.Message})");
         }
 
         // Both pipes must be drained or the child can block on a full buffer. They are started
@@ -102,11 +98,7 @@ internal static class ExternalCommand
             // optional process-calibration caller simply reports it.
             return ExternalCommandResult.Failed($"{executable} did not respond within {timeoutMilliseconds} ms");
         }
-        catch (InvalidOperationException ex)
-        {
-            return ExternalCommandResult.Failed($"{executable} could not be read ({ex.Message})");
-        }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
             return ExternalCommandResult.Failed($"{executable} could not be read ({ex.Message})");
         }
@@ -150,11 +142,7 @@ internal static class ExternalCommand
         {
             // Already gone.
         }
-        catch (NotSupportedException ex)
-        {
-            BestEffort(() => logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
-        }
-        catch (Win32Exception ex)
+        catch (Exception ex) when (ex is NotSupportedException or Win32Exception)
         {
             BestEffort(() => logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
         }

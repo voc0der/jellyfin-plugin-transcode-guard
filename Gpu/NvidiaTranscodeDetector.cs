@@ -250,8 +250,7 @@ internal static class NvidiaTranscodeDetector
         var usesOtherFilters = false;
         var segmentStart = 0;
         var escaped = false;
-        var inSingleQuotes = false;
-        var inDoubleQuotes = false;
+        var inQuotes = false;
 
         for (var i = 0; i <= graph.Length; i++)
         {
@@ -270,19 +269,14 @@ internal static class NvidiaTranscodeDetector
                 continue;
             }
 
-            if (!atEnd && c == '\'' && !inDoubleQuotes)
+            // Only single quotes: Tokenize has already taken the double ones.
+            if (!atEnd && c == '\'')
             {
-                inSingleQuotes = !inSingleQuotes;
+                inQuotes = !inQuotes;
                 continue;
             }
 
-            if (!atEnd && c == '"' && !inSingleQuotes)
-            {
-                inDoubleQuotes = !inDoubleQuotes;
-                continue;
-            }
-
-            if (!atEnd && (inSingleQuotes || inDoubleQuotes || (c != ',' && c != ';')))
+            if (!atEnd && (inQuotes || (c != ',' && c != ';')))
             {
                 continue;
             }
