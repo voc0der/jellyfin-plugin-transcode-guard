@@ -62,14 +62,15 @@ internal static class GpuVramEstimator
             return GpuVramEstimate.Zero;
         }
 
-        var features = NvidiaTranscodeDetector.Analyze(request.CommandLineArguments);
+        var arguments = request.CommandLineArguments ?? string.Empty;
+        var features = NvidiaTranscodeDetector.Analyze(arguments);
         if (!features.UsesGpu)
         {
             return GpuVramEstimate.Zero;
         }
 
         var inferredSourceBitDepth = InferPixelFormatBitDepth(request.SourcePixelFormat);
-        var inferredOutputBitDepth = InferOutputBitDepth(request.CommandLineArguments);
+        var inferredOutputBitDepth = InferOutputBitDepth(arguments);
         var usedSourceFallback = !IsDimension(request.SourceWidth)
             || !IsDimension(request.SourceHeight)
             || (!IsBitDepth(request.SourceBitDepth) && !inferredSourceBitDepth.HasValue);
@@ -86,10 +87,10 @@ internal static class GpuVramEstimator
             request.OutputBitDepth,
             inferredOutputBitDepth ?? sourceBitDepth);
         var outputRefFrames = request.OutputRefFrames
-            ?? InferIntegerVideoOption(request.CommandLineArguments, "-refs");
+            ?? InferIntegerVideoOption(arguments, "-refs");
         var outputFramerate = Math.Max(
             request.OutputFramerate ?? 0,
-            InferFrameRate(request.CommandLineArguments) ?? 0);
+            InferFrameRate(arguments) ?? 0);
 
         var largestFramePixels = Math.Max(
             sourceWidth * (long)sourceHeight,
@@ -210,13 +211,8 @@ internal static class GpuVramEstimator
     private static bool IsBitDepth(int? value)
         => value is >= 8 and <= 16;
 
-    private static int? InferOutputBitDepth(string? arguments)
+    private static int? InferOutputBitDepth(string arguments)
     {
-        if (string.IsNullOrWhiteSpace(arguments))
-        {
-            return null;
-        }
-
         var tokens = NvidiaTranscodeDetector.Tokenize(arguments);
         int? inferredBitDepth = null;
         for (var i = 0; i + 1 < tokens.Count; i++)
@@ -272,13 +268,8 @@ internal static class GpuVramEstimator
         return null;
     }
 
-    private static int? InferIntegerVideoOption(string? arguments, string option)
+    private static int? InferIntegerVideoOption(string arguments, string option)
     {
-        if (string.IsNullOrWhiteSpace(arguments))
-        {
-            return null;
-        }
-
         int? largestValue = null;
         var tokens = NvidiaTranscodeDetector.Tokenize(arguments);
         for (var i = 0; i + 1 < tokens.Count; i++)
@@ -302,13 +293,8 @@ internal static class GpuVramEstimator
         return largestValue;
     }
 
-    private static float? InferFrameRate(string? arguments)
+    private static float? InferFrameRate(string arguments)
     {
-        if (string.IsNullOrWhiteSpace(arguments))
-        {
-            return null;
-        }
-
         float? largestRate = null;
         var tokens = NvidiaTranscodeDetector.Tokenize(arguments);
         for (var i = 0; i + 1 < tokens.Count; i++)

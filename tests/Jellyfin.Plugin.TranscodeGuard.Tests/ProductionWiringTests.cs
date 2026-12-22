@@ -115,21 +115,21 @@ public class ClientMessageServiceWiringTests
         session.AddController(new ActiveSessionController());
         return session;
     }
+}
 
-    private sealed class TestLifetime : IHostApplicationLifetime
-    {
-        private readonly CancellationTokenSource _stopping = new();
+internal sealed class TestLifetime : IHostApplicationLifetime
+{
+    private readonly CancellationTokenSource _stopping = new();
 
-        public CancellationToken ApplicationStarted => CancellationToken.None;
+    public CancellationToken ApplicationStarted => CancellationToken.None;
 
-        public CancellationToken ApplicationStopping => _stopping.Token;
+    public CancellationToken ApplicationStopping => _stopping.Token;
 
-        public CancellationToken ApplicationStopped => CancellationToken.None;
+    public CancellationToken ApplicationStopped => CancellationToken.None;
 
-        public Task StopAsync() => _stopping.CancelAsync();
+    public Task StopAsync() => _stopping.CancelAsync();
 
-        public void StopApplication() => _stopping.Cancel();
-    }
+    public void StopApplication() => _stopping.Cancel();
 }
 
 public class PausedTranscodeReaperWiringTests

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 using MediaBrowser.Controller.MediaEncoding;
 using Microsoft.Extensions.Logging;
+using static Jellyfin.Plugin.TranscodeGuard.Diagnostics.BestEffortLogging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 
@@ -435,18 +436,6 @@ public sealed class GpuOverflow
 
     private static bool IsStarting(GpuOverflowPlacement placement, DateTimeOffset now)
         => placement.LaunchEndedUtc == null || now - placement.LaunchEndedUtc < AllocationWindow;
-
-    private static void BestEffort(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Logging is diagnostic only. It must not strand a placement or change a decision.
-        }
-    }
 }
 
 /// <summary>

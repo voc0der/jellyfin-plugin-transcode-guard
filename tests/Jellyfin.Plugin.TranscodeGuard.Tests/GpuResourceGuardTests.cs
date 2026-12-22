@@ -1,6 +1,7 @@
 using Jellyfin.Plugin.TranscodeGuard.Browser;
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 using Jellyfin.Plugin.TranscodeGuard.Gpu;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -148,6 +149,48 @@ public class GpuResourceGuardTests
         Assert.False(attempt.IsAdmitted);
         var command = Assert.Single(messages.SentMessages).Command;
         Assert.Equal((expectedHeader, expectedText), (command.Header, command.Text));
+    }
+
+    // The player holds the initialization data of the GPU that ran the stream, so a restart goes
+    // back there even when this server has room again.
+    [Fact]
+    public async Task AStreamThatRanOnAnOverflowGpuReturnsToIt()
+    {
+        var config = new PluginConfiguration
+        {
+            EnableGpuResourceGuard = true,
+            EnableGpuOverflow = true,
+            OverflowGpus = [new OverflowGpu { Name = "Spare", ClientPath = "/foip/ffmpeg", StatsAddress = "gpu.example:5051" }]
+        };
+        using var store = new TestOverflowServerStore();
+        var servers = new OverflowServers(
+            new FakeOverflowGpuReader(new OverflowGpuReading(0, 11164, 0)), new FakeWakeOnLan(), store.Open(), NullLogger<OverflowServers>.Instance);
+        var provider = new SequencedGpuMemoryProvider(100, 24000);
+        var guard = new GpuResourceGuard(
+            provider,
+            new RecordingClientMessageService(),
+            NullLogger<GpuResourceGuard>.Instance,
+            () => config,
+            new GpuOverflow(servers, new FakeOverflowClientProbe(), GpuOverflowTests.InstalledRoute(), NullLogger<GpuOverflow>.Instance));
+        var request = new GpuTranscodeRequest
+        {
+            IsVideoRequest = true,
+            OutputVideoCodec = "h264",
+            SourceCodec = "hevc",
+            OutputPath = "/transcodes/a.m3u8",
+            CommandLineArguments = "-init_hw_device cuda=cu:0 -hwaccel cuda -i file:/media/movie.mkv -codec:v:0 h264_nvenc out.m3u8"
+        };
+        var first = await guard.TryReserveAsync(request, CancellationToken.None);
+        var job = new TranscodingJob(NullLogger<TranscodingJob>.Instance);
+        await first.Placement!.LaunchAsync(() => Task.FromResult(job));
+        job.HasExited = true;
+
+        var restarted = await guard.TryReserveAsync(request, CancellationToken.None);
+
+        Assert.True(restarted.IsAdmitted);
+        Assert.Equal("Spare", restarted.Placement?.Name);
+        Assert.Null(restarted.Reservation);
+        Assert.Equal(1, provider.QueryCount);
     }
 
     // A server woken in case would be left on until it sleeps again, often before it is needed.
@@ -482,7 +525,9 @@ public class GpuResourceGuardTests
 
         var arguments = Assert.Single(messages.SentExtraArguments);
         Assert.NotNull(arguments);
-        var text = string.Join('\n', arguments.Values);
+
+        // The nag ID is random hex, so any of the numbers below can turn up in it by chance.
+        var text = string.Join('\n', arguments.Where(entry => entry.Key != BrowserNagRules.NagIdArgument).Select(entry => entry.Value));
 
         foreach (var forbidden in new[] { "700", "1500", "nvenc", "cuda", "VRAM", "187", "nvidia-smi" })
         {
@@ -878,6 +923,37 @@ public class GpuResourceGuardTests
         await attempt.Reservation!.MarkLaunched(4321, request);
 
         Assert.Equal(0, scripted.ProcessQueries);
+    }
+
+    // Jellyfin can start one output path twice and reports the same process both times. Watching
+    // it once is enough, however many callers report the launch.
+    [Fact]
+    public async Task Calibration_OneProcessIsObservedOnce()
+    {
+        var provider = new ScriptedProcessMemory(() => GpuProcessMemoryQueryResult.FromUsedMiB(700));
+        var guard = CreateGuard(EnabledConfig(), provider, new RecordingClientMessageService());
+        var request = SmallHardwareTranscodeRequest();
+        request.OutputPath = "/transcodes/one.m3u8";
+        var first = await guard.TryReserveAsync(request, CancellationToken.None);
+        var duplicate = await guard.TryReserveAsync(request, CancellationToken.None);
+
+        await first.Reservation!.MarkLaunched(4321, request);
+        await first.Reservation.MarkLaunched(4321, request);
+        await duplicate.Reservation!.MarkLaunched(4321, request);
+
+        Assert.Equal(3, provider.ProcessQueries);
+    }
+
+    [Fact]
+    public async Task RepeatedQueryFailuresAreLoggedOnce()
+    {
+        var logger = new ListLogger<GpuResourceGuard>();
+        var guard = new GpuResourceGuard(FakeGpuMemoryProvider.Failing("driver reloading"), new RecordingClientMessageService(), logger, EnabledConfig);
+
+        Assert.True(await guard.IsAdmittedAsync(HardwareTranscodeRequest("device-1"), CancellationToken.None));
+        Assert.True(await guard.IsAdmittedAsync(HardwareTranscodeRequest("device-2"), CancellationToken.None));
+
+        Assert.Single(logger.Entries, entry => entry.Message.Contains("Unable to query free VRAM", StringComparison.Ordinal));
     }
 
     [Fact]

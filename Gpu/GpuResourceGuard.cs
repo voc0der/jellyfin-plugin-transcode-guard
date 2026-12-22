@@ -10,6 +10,7 @@ using Jellyfin.Plugin.TranscodeGuard.Messaging;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging;
+using static Jellyfin.Plugin.TranscodeGuard.Diagnostics.BestEffortLogging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 
@@ -588,19 +589,6 @@ public sealed class GpuResourceGuard
             gpuIndex?.ToString(CultureInfo.InvariantCulture) ?? "any",
             "unknown",
             Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-    }
-
-    private static void BestEffort(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Logging and notification bookkeeping are diagnostic only. In particular, a logger
-            // implementation must not reverse a denial or strand an admitted reservation.
-        }
     }
 
     private int GetInFlightBudgetMiB(

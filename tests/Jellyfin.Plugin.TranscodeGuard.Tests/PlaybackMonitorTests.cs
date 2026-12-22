@@ -161,6 +161,35 @@ public sealed class PlaybackMonitorTests : IAsyncLifetime
         Assert.False(recorded.IsLiveTv);
     }
 
+    [Fact]
+    public async Task Playback_ASessionWithoutAnIdCannotBeMessaged()
+    {
+        _session.Id = null!;
+
+        await StartPlaybackAsync();
+
+        Assert.Empty(_messages.Deliveries);
+    }
+
+    // History belongs to a user. Without one there is nobody to count a transcode against or to
+    // give credit to.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Playback_WithoutAUserLeavesNoHistory(bool transcoding)
+    {
+        _session.UserId = Guid.Empty;
+        if (!transcoding)
+        {
+            _session.TranscodingInfo = null;
+        }
+
+        await StartPlaybackAsync();
+
+        Assert.Equal(transcoding ? 1 : 0, _messages.Deliveries.Count);
+        Assert.Empty(await UserEventsAsync());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -573,6 +602,24 @@ public sealed class PlaybackMonitorTests : IAsyncLifetime
         await ConnectAsync();
 
         Assert.Empty(_messages.Deliveries);
+    }
+
+    [Fact]
+    public async Task Login_AUserWhoSignsOutWhileTheMotdShowsIsNotNagged()
+    {
+        _config.EnableMotd = true;
+        _config.EnableLoginNag = true;
+        _config.LoginNagThreshold = 1;
+        await _events.SeedBadTranscodesAsync(_session.UserId, 1);
+        _messages.Send = _ =>
+        {
+            _session.UserId = Guid.Empty;
+            return Task.FromResult(true);
+        };
+
+        await ConnectAsync();
+
+        Assert.Equal("motd", Assert.Single(_messages.Deliveries).Context);
     }
 
     [Fact]

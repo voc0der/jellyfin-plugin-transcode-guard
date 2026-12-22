@@ -12,6 +12,7 @@ using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Session;
 using Microsoft.Extensions.Logging;
+using static Jellyfin.Plugin.TranscodeGuard.Diagnostics.BestEffortLogging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Limits;
 
@@ -370,19 +371,6 @@ public sealed class ConcurrentTranscodeGuard
         foreach (var key in expired)
         {
             _lastRefusalUtc.Remove(key);
-        }
-    }
-
-    private static void BestEffort(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // A logger is diagnostic infrastructure. It must not change a refusal into an
-            // allowance if a custom provider throws from ILogger.Log.
         }
     }
 }

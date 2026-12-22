@@ -155,6 +155,16 @@ public class NvidiaTranscodeDetectorTests
     }
 
     [Fact]
+    public void Analyze_ReadsAQuotedFilterValueAsOneValue()
+    {
+        var features = NvidiaTranscodeDetector.Analyze(
+            "-hwaccel cuda -i in.mkv -vf \"drawtext=text='one,tonemap_cuda',scale_cuda=w=1280:h=720\" -c:v h264_nvenc out.ts");
+
+        Assert.False(features.UsesTonemap);
+        Assert.True(features.UsesScaling);
+    }
+
+    [Fact]
     public void Tokenize_KeepsQuotedValuesTogetherAndStripsQuotes()
     {
         var tokens = NvidiaTranscodeDetector.Tokenize("-i \"/media/Some Movie.mkv\" -vf \"a=1,b=2\" -y");

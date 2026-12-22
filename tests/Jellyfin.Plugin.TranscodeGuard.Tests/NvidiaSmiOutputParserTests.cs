@@ -64,6 +64,13 @@ public class NvidiaSmiOutputParserTests
         Assert.Equal(1351, usedMiB);
     }
 
+    [Fact]
+    public void TryGetProcessUsedMiB_IgnoresColumnsAfterTheMemory()
+    {
+        Assert.True(NvidiaSmiOutputParser.TryGetProcessUsedMiB("2378147, 1339, ffmpeg\n", 2378147, out var usedMiB));
+        Assert.Equal(1339, usedMiB);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
