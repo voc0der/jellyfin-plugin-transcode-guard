@@ -150,6 +150,14 @@ export async function createPickerClip() {
     return path;
 }
 
+// Puts transcodes in the plugin's history, as if these users had played them. Nothing else in the
+// harness writes that file, and the plugin reads it afresh every time.
+export async function writeTranscodeHistory(events) {
+    await docker(
+        'exec', CONTAINER, 'sh', '-c', 'mkdir -p "$1" && printf %s "$2" > "$1/events.json"', 'sh',
+        '/config/data/plugins/data/TranscodeGuard', JSON.stringify(events));
+}
+
 export async function startJellyfin(dll) {
     await stopJellyfin();
 

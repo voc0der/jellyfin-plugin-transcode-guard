@@ -11,7 +11,7 @@ import {
     configA,
     configB
 } from './harness/fixtures.mjs';
-import { PLUGIN_ID, REPO_ROOT, createPickerClip } from './harness/jellyfin.mjs';
+import { JellyfinApi, PLUGIN_ID, REPO_ROOT, createPickerClip, writeTranscodeHistory } from './harness/jellyfin.mjs';
 import {
     TABS,
     collectPageErrors,
@@ -514,6 +514,75 @@ test.describe('buttons', () => {
         await expect(cards.first()).toContainText('Nosferatu (1922)');
         await expect(cards.first()).toContainText('livingroom');
         await expect(field(page, 'liveSettingsLastUpdated')).toContainText('Last updated:');
+    });
+});
+
+test.describe('transcode counts', () => {
+    const isCountRequest = request => new URL(request.url()).pathname.includes('/TranscodeGuard/TranscodeCounts');
+    const dashed = id => id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+    const transcodes = (userId, name, count) => Array.from({ length: count }, () => (
+        { UserId: dashed(userId), UserName: name, Client: 'Jellyfin Web', Timestamp: new Date(Date.now() - 3_600_000).toISOString(), Kind: 0 }));
+    const openToEveryone = { IncludedClientPatterns: [], ExcludedClientPatterns: [], ExcludedUserIds: [], TranscodeLimitThreshold: 3 };
+
+    test('show what each user has, and reset the ones that are ticked', async ({ page }) => {
+        const { users, base } = harness();
+        await writeTranscodeHistory([...transcodes(users.guest, 'guest', 1), ...transcodes(users.livingroom, 'living <room>', 3)]);
+        const a = await seed({ ...configA(users), ...openToEveryone, EnableTranscodeLimit: true });
+        await openSettings(page, a);
+        await showTab(page, 'limit');
+
+        const rows = field(page, 'transcodeCountList').locator(':scope > div');
+        const reset = field(page, 'btnResetTranscodeCounts');
+        await expect(rows).toHaveText([/living <room>\s*3 of 3 \(limit reached\)/, /guest\s*1 of 3/]);
+        await expect(reset).toBeDisabled();
+
+        await setChecked(rows.first().locator('input'), true);
+        const saves = [];
+        page.on('request', request => isConfigurationSave(request) && saves.push(request));
+        await reset.click();
+        await expect(rows).toHaveText([/guest\s*1 of 3/]);
+        await expect(reset).toBeDisabled();
+        expect(saves, 'a reset does not save the settings').toHaveLength(0);
+
+        await setChecked(rows.first().locator('input'), true);
+        await reset.click();
+        await expect(field(page, 'transcodeCountStatus')).toContainText('Nobody has any');
+
+        const guest = await JellyfinApi.login(base, { name: 'guest', password: 'guest-harness-pw' });
+        await expect(guest.request('GET', '/TranscodeGuard/TranscodeCounts')).rejects.toThrow(/-> 403/);
+        await expect(guest.request('POST', '/TranscodeGuard/TranscodeCounts/Reset', [])).rejects.toThrow(/-> 403/);
+    });
+
+    test('are never asked for while the limit is off or out of sight', async ({ page }) => {
+        const a = await seed({ ...configA(harness().users), EnableTranscodeLimit: false });
+        const requests = [];
+        page.on('request', request => isCountRequest(request) && requests.push(request));
+
+        await openSettings(page, a);
+        for (const tab of TABS) {
+            await showTab(page, tab);
+        }
+
+        await showTab(page, 'limit');
+        await page.waitForTimeout(500);
+        expect(requests, 'with the limit off').toHaveLength(0);
+
+        const answered = page.waitForResponse(response => isCountRequest(response.request()));
+        await setChecked(field(page, 'chkEnableTranscodeLimit'), true);
+        await answered;
+        await showTab(page, 'gpu');
+        await page.waitForTimeout(500);
+        expect(requests, 'once the limit is on').toHaveLength(1);
+    });
+
+    test('a failure is said, and leaves the page working', async ({ page, pageErrors }) => {
+        const a = await seed({ ...configA(harness().users), EnableTranscodeLimit: true });
+        await page.route('**/TranscodeGuard/TranscodeCounts', route => route.fulfill({ status: 500 }));
+        await openSettings(page, a);
+        await showTab(page, 'limit');
+
+        await expect(field(page, 'transcodeCountStatus')).toHaveText('Failed to load the counts.');
+        pageErrors.splice(0);
     });
 });
 

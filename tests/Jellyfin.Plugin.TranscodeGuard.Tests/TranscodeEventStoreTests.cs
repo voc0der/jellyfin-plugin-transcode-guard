@@ -57,6 +57,23 @@ public class TranscodeEventStoreTests
     }
 
     [Fact]
+    public async Task RemoveBadTranscodesAsync_KeepsOtherUsersAndOtherEvents()
+    {
+        using var harness = new StoreHarness();
+        var userId = Guid.NewGuid().ToString();
+        var otherUserId = Guid.NewGuid().ToString();
+        await harness.AddEventAsync(CreateEvent(userId, NagEventKind.BadTranscode, DateTime.UtcNow.AddDays(-20), "old-bad"));
+        await harness.AddEventAsync(CreateEvent(userId, NagEventKind.BadTranscode, DateTime.UtcNow.AddDays(-1), "bad"));
+        await harness.AddEventAsync(CreateEvent(userId, NagEventKind.NagSent, DateTime.UtcNow.AddHours(-1), "nag"));
+        await harness.AddEventAsync(CreateEvent(otherUserId, NagEventKind.BadTranscode, DateTime.UtcNow.AddDays(-1), "other"));
+
+        await harness.Store.RemoveBadTranscodesAsync(new HashSet<string> { userId });
+
+        Assert.Equal("nag", Assert.Single(await harness.Store.GetUserEventsAsync(userId, 30)).ItemId);
+        Assert.Equal(otherUserId, Assert.Single(await harness.Store.CountBadTranscodesAsync(30, _ => true)).UserId);
+    }
+
+    [Fact]
     public async Task GetUserEventsAsync_FiltersByUserAndTimeWindowAndSortsNewestFirst()
     {
         using var harness = new StoreHarness();

@@ -236,7 +236,14 @@ remain blocked even if the client reports that the video has started.
 
 **A refusal costs nothing.** It returns HTTP 403, starts no FFmpeg process, and
 records no event — so being refused can't push someone further over. Raise the
-limit or wait for the window to roll and playback works again, with no restart.
+limit, reset the user or wait for the window to roll and playback works again,
+with no restart.
+
+**Current Counts** lists what each user has toward the limit. Tick users and press
+**Reset selected** to start them again from zero, right away and without Save. The
+login nag shares the count, so it starts over too. The list is read from the
+history the login nag already keeps, and only while this tab is open with the
+limit on.
 
 **One caveat.** The count is held for a few seconds to keep a client's retry
 storm off the history file, so a user sitting exactly on the limit may get one
