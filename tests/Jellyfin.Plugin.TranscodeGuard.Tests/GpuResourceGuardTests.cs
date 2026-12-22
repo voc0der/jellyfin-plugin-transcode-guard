@@ -265,6 +265,42 @@ public class GpuResourceGuardTests
         Assert.Empty(messages.SentMessages);
     }
 
+    // A 20 GB GPU. The job fits in 2500 MiB and not in 700.
+    [Theory]
+    [InlineData(0, 6175, 14300, true)]
+    [InlineData(15000, 6175, 14300, false)]
+    [InlineData(15000, 7975, 12500, true)]
+    [InlineData(15000, 4475, 16000, false)]
+    [InlineData(30000, 700, 19775, false)]
+    [InlineData(15000, 2500, null, true)]
+    [InlineData(-1, 6175, 14300, true)]
+    public async Task AVramLimitRefusesATranscodeThatWouldGoAboveIt(int limitMiB, int freeMiB, int? usedMiB, bool isAdmitted)
+    {
+        var config = EnabledConfig();
+        config.GpuMemoryLimitMiB = limitMiB;
+        var provider = new FakeGpuMemoryProvider(GpuMemoryQueryResult.FromFreeMiB(freeMiB, usedMiB));
+
+        var guard = CreateGuard(config, provider, new RecordingClientMessageService());
+
+        Assert.Equal(isAdmitted, await guard.IsAdmittedAsync(HardwareTranscodeRequest(), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(15000, "free VRAM 700 MiB within the 15000 MiB limit cannot fit")]
+    [InlineData(0, "free VRAM 700 MiB cannot fit")]
+    public async Task ARefusalSaysInTheLogWhenALimitCausedIt(int limitMiB, string expected)
+    {
+        var config = EnabledConfig();
+        config.GpuMemoryLimitMiB = limitMiB;
+        var logger = new ListLogger<GpuResourceGuard>();
+        var provider = new FakeGpuMemoryProvider(GpuMemoryQueryResult.FromFreeMiB(limitMiB > 0 ? 6175 : 700, 14300));
+
+        var guard = new GpuResourceGuard(provider, new RecordingClientMessageService(), logger, () => config);
+
+        Assert.False(await guard.IsAdmittedAsync(HardwareTranscodeRequest(), CancellationToken.None));
+        Assert.Contains(logger.Entries, entry => entry.Message.Contains(expected, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task IsAdmittedAsync_TheGladiatorJobThatRunsOn1490MiBFreeIsNotRefused()
     {

@@ -7,21 +7,23 @@ namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 
 /// <summary>
 /// Parses the machine-readable nvidia-smi output the guard asks for:
-/// <c>--query-gpu=index,memory.free --format=csv,noheader,nounits</c>.
+/// <c>--query-gpu=index,memory.free,memory.used --format=csv,noheader,nounits</c>.
 /// Kept separate from process handling so it can be unit tested directly.
 /// </summary>
 internal static class NvidiaSmiOutputParser
 {
     /// <summary>
-    /// Finds the free-memory value for <paramref name="gpuIndex"/> in a csv,noheader,nounits payload.
+    /// Finds the memory values for <paramref name="gpuIndex"/> in a csv,noheader,nounits payload.
     /// </summary>
     /// <param name="output">Raw stdout from nvidia-smi.</param>
     /// <param name="gpuIndex">Zero-based GPU index to look for.</param>
     /// <param name="freeMiB">Parsed free memory in MiB.</param>
-    /// <returns>True when the requested index was present and parsed.</returns>
-    internal static bool TryGetFreeMiB(string? output, int gpuIndex, out int freeMiB)
+    /// <param name="usedMiB">Parsed memory in use in MiB, or null when it could not be read.</param>
+    /// <returns>True when the requested index was present and its free memory parsed.</returns>
+    internal static bool TryGetMemory(string? output, int gpuIndex, out int freeMiB, out int? usedMiB)
     {
         freeMiB = 0;
+        usedMiB = null;
 
         if (string.IsNullOrWhiteSpace(output))
         {
@@ -49,7 +51,9 @@ internal static class NvidiaSmiOutputParser
 
             // The index matched, so this is our row. A value we cannot read (for example "[N/A]"
             // while the driver reloads) means the lookup failed, not that we keep scanning.
-            return TryParseFreeMiB(row.AsSpan(separator + 1), out freeMiB);
+            var columns = row.Split(',');
+            usedMiB = columns.Length > 2 && TryParseCount(columns[2], out var used) ? used : null;
+            return TryParseFreeMiB(columns[1], out freeMiB);
         }
 
         return false;

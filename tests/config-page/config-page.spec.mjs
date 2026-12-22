@@ -255,6 +255,24 @@ test.describe('saving', () => {
         expect((await save(page)).GpuIndex).toBe(3);
     });
 
+    test('an empty VRAM limit means the whole GPU, and a limit in GB is refused', async ({ page }) => {
+        const a = await seed(configA(harness().users));
+        await openSettings(page, a);
+        const limit = field(page, 'txtGpuMemoryLimit');
+
+        await showTab(page, 'gpu');
+        await limit.fill('15');
+        await expectNothingSaved(page, () => saveButton(page).click());
+        await expect(limit).toBeFocused();
+
+        await limit.fill('');
+        const sent = await save(page);
+        expect(sent.GpuMemoryLimitMiB).toBe(0);
+
+        await openSettings(page, sent);
+        await expect(limit).toHaveValue('');
+    });
+
     test('a cleared field with no fallback is shown where it is instead of failing on the server', async ({ page }) => {
         const a = await seed(configA(harness().users));
         await openSettings(page, a);

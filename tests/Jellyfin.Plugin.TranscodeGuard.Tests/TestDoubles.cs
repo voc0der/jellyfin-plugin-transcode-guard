@@ -113,7 +113,7 @@ internal sealed class SequencedGpuMemoryProvider : IGpuMemoryProvider
     private readonly GpuMemoryQueryResult _exhausted;
 
     public SequencedGpuMemoryProvider(params int[] freeMiBReadings)
-        : this(freeMiBReadings.Select(GpuMemoryQueryResult.FromFreeMiB).ToArray())
+        : this(freeMiBReadings.Select(freeMiB => GpuMemoryQueryResult.FromFreeMiB(freeMiB)).ToArray())
     {
     }
 
@@ -183,7 +183,7 @@ internal sealed class ObservingGpuMemoryProvider : IGpuMemoryProvider, IGpuProce
     public ObservingGpuMemoryProvider(int processUsedMiB, params int[] freeMiBReadings)
     {
         _freeReadings = new Queue<GpuMemoryQueryResult>(
-            freeMiBReadings.Select(GpuMemoryQueryResult.FromFreeMiB));
+            freeMiBReadings.Select(freeMiB => GpuMemoryQueryResult.FromFreeMiB(freeMiB)));
         _processReading = GpuProcessMemoryQueryResult.FromUsedMiB(processUsedMiB);
     }
 
@@ -216,7 +216,7 @@ internal sealed class DelayedObservingGpuMemoryProvider : IGpuMemoryProvider, IG
     public DelayedObservingGpuMemoryProvider(params int[] freeMiBReadings)
     {
         _freeReadings = new Queue<GpuMemoryQueryResult>(
-            freeMiBReadings.Select(GpuMemoryQueryResult.FromFreeMiB));
+            freeMiBReadings.Select(freeMiB => GpuMemoryQueryResult.FromFreeMiB(freeMiB)));
     }
 
     public Task ProcessQueryStarted => _processQueryStarted.Task;

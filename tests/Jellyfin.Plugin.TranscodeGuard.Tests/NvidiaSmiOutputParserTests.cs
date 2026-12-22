@@ -7,26 +7,26 @@ public class NvidiaSmiOutputParserTests
     private const string TwoGpuOutput = "0, 2318\n1, 20044\n";
 
     [Fact]
-    public void TryGetFreeMiB_ReadsTheRequestedGpu()
+    public void TryGetMemory_ReadsTheRequestedGpu()
     {
-        Assert.True(NvidiaSmiOutputParser.TryGetFreeMiB(TwoGpuOutput, 0, out var gpu0));
+        Assert.True(NvidiaSmiOutputParser.TryGetMemory(TwoGpuOutput, 0, out var gpu0, out _));
         Assert.Equal(2318, gpu0);
 
-        Assert.True(NvidiaSmiOutputParser.TryGetFreeMiB(TwoGpuOutput, 1, out var gpu1));
+        Assert.True(NvidiaSmiOutputParser.TryGetMemory(TwoGpuOutput, 1, out var gpu1, out _));
         Assert.Equal(20044, gpu1);
     }
 
     [Fact]
-    public void TryGetFreeMiB_ToleratesCarriageReturnsAndPadding()
+    public void TryGetMemory_ToleratesCarriageReturnsAndPadding()
     {
-        Assert.True(NvidiaSmiOutputParser.TryGetFreeMiB("  0 ,  2318  \r\n", 0, out var free));
+        Assert.True(NvidiaSmiOutputParser.TryGetMemory("  0 ,  2318  \r\n", 0, out var free, out _));
         Assert.Equal(2318, free);
     }
 
     [Fact]
-    public void TryGetFreeMiB_ReturnsFalseForAnAbsentGpuIndex()
+    public void TryGetMemory_ReturnsFalseForAnAbsentGpuIndex()
     {
-        Assert.False(NvidiaSmiOutputParser.TryGetFreeMiB(TwoGpuOutput, 3, out _));
+        Assert.False(NvidiaSmiOutputParser.TryGetMemory(TwoGpuOutput, 3, out _, out _));
     }
 
     [Theory]
@@ -37,18 +37,22 @@ public class NvidiaSmiOutputParserTests
     [InlineData("0, [N/A]")]
     [InlineData("0, -5")]
     [InlineData("not-a-number, 2318")]
-    public void TryGetFreeMiB_ReturnsFalseForUnusableOutput(string? output)
+    public void TryGetMemory_ReturnsFalseForUnusableOutput(string? output)
     {
-        Assert.False(NvidiaSmiOutputParser.TryGetFreeMiB(output, 0, out var free));
+        Assert.False(NvidiaSmiOutputParser.TryGetMemory(output, 0, out var free, out _));
         Assert.Equal(0, free);
     }
 
-    [Fact]
-    public void TryGetFreeMiB_IgnoresExtraTrailingColumns()
+    // Only a limit needs the memory in use. The guard still works from free memory without it.
+    [Theory]
+    [InlineData("1, 20044, 0\n0, 2318, 17641\n", 17641)]
+    [InlineData("0, 2318, 17641, 20475", 17641)]
+    [InlineData("0, 2318", null)]
+    [InlineData("0, 2318, [N/A]", null)]
+    public void TryGetMemory_ReadsTheMemoryInUseWhenItIsThere(string output, int? expectedUsed)
     {
-        // Guards against a future query string picking up more fields than the parser expects.
-        Assert.True(NvidiaSmiOutputParser.TryGetFreeMiB("0, 2318, 24576", 0, out var free));
-        Assert.Equal(2318, free);
+        Assert.True(NvidiaSmiOutputParser.TryGetMemory(output, 0, out var free, out var used));
+        Assert.Equal((2318, expectedUsed), (free, used));
     }
 
     [Fact]
