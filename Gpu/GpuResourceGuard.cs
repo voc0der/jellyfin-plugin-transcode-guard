@@ -175,10 +175,7 @@ public sealed class GpuResourceGuard
         await _admissionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            memory = await _gpuMemoryProvider.GetFreeMemoryAsync(
-                config.GpuIndex,
-                config.GpuCheckTimeoutMilliseconds,
-                cancellationToken).ConfigureAwait(false);
+            memory = await ReadMemoryAsync(config, config.GpuIndex, cancellationToken).ConfigureAwait(false);
             inFlightBudgetMiB = GetInFlightBudgetMiB(config.GpuIndex, string.Empty, out _);
         }
         finally
@@ -203,6 +200,12 @@ public sealed class GpuResourceGuard
             OverflowEligibility.Describe(preferred[0]),
             OverflowEligibility.Describe(codecs[0]));
         return string.Join(',', preferred);
+    }
+
+    private async Task<GpuMemoryQueryResult> ReadMemoryAsync(PluginConfiguration config, int gpuIndex, CancellationToken cancellationToken)
+    {
+        var memory = await _gpuMemoryProvider.GetFreeMemoryAsync(gpuIndex, config.GpuCheckTimeoutMilliseconds, cancellationToken).ConfigureAwait(false);
+        return memory.LimitedTo(config.GpuMemoryLimitMiB);
     }
 
     private async Task<GpuAdmissionAttempt> AssessAsync(
@@ -271,10 +274,7 @@ public sealed class GpuResourceGuard
                 {
                     try
                     {
-                        memory = await _gpuMemoryProvider.GetFreeMemoryAsync(
-                            gpuIndex,
-                            config.GpuCheckTimeoutMilliseconds,
-                            cancellationToken).ConfigureAwait(false);
+                        memory = await ReadMemoryAsync(config, gpuIndex, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
                     {
@@ -332,9 +332,10 @@ public sealed class GpuResourceGuard
             if (outcome == GpuAdmissionOutcome.AllowedSufficientMemory)
             {
                 BestEffort(() => _logger.LogDebug(
-                    "GPU resource guard allowed transcode of {ItemName}: free VRAM {FreeMiB} MiB fits decision budget {DecisionBudgetMiB} MiB plus in-flight budget {InFlightBudgetMiB} MiB on GPU {GpuIndex}; profile budget {ProfileBudgetMiB} MiB, existing output job {ExistingOutputJob}",
+                    "GPU resource guard allowed transcode of {ItemName}: free VRAM {FreeMiB} MiB{Limit} fits decision budget {DecisionBudgetMiB} MiB plus in-flight budget {InFlightBudgetMiB} MiB on GPU {GpuIndex}; profile budget {ProfileBudgetMiB} MiB, existing output job {ExistingOutputJob}",
                     request.ItemName ?? "Unknown",
                     memory!.Value.FreeMiB,
+                    DescribeLimit(config),
                     decisionJobBudgetMiB,
                     inFlightBudgetMiB,
                     gpuIndex,
@@ -408,7 +409,7 @@ public sealed class GpuResourceGuard
 
         return string.Format(
             CultureInfo.InvariantCulture,
-            "Transcode Guard refused this hardware transcode: its conservative {1} MiB VRAM budget does not fit in the memory currently free on GPU {0}.",
+            "Transcode Guard refused this hardware transcode: its conservative {1} MiB VRAM budget does not fit in the memory available on GPU {0}.",
             selectedGpuIndex ?? config.GpuIndex,
             estimate.BudgetMiB);
     }
@@ -436,12 +437,13 @@ public sealed class GpuResourceGuard
         }
 
         BestEffort(() => _logger.LogWarning(
-            "GPU transcode blocked for session {SessionId}, user {UserName}, device {DeviceName}, item {ItemName}: free VRAM {FreeMiB} MiB cannot fit conservative job budget {JobBudgetMiB} MiB plus in-flight budget {InFlightBudgetMiB} MiB on GPU {GpuIndex}; shape {SourceWidth}x{SourceHeight} {SourceBitDepth}-bit {SourceCodec} to {OutputWidth}x{OutputHeight} {OutputBitDepth}-bit {OutputCodec}, CUDA tonemap {UsesTonemap}, metadata fallback {UsedFallbackMetadata}",
+            "GPU transcode blocked for session {SessionId}, user {UserName}, device {DeviceName}, item {ItemName}: free VRAM {FreeMiB} MiB{Limit} cannot fit conservative job budget {JobBudgetMiB} MiB plus in-flight budget {InFlightBudgetMiB} MiB on GPU {GpuIndex}; shape {SourceWidth}x{SourceHeight} {SourceBitDepth}-bit {SourceCodec} to {OutputWidth}x{OutputHeight} {OutputBitDepth}-bit {OutputCodec}, CUDA tonemap {UsesTonemap}, metadata fallback {UsedFallbackMetadata}",
             session?.Id ?? "Unknown",
             session?.UserName ?? "Unknown",
             session?.DeviceName ?? "Unknown",
             request.ItemName ?? "Unknown",
             memory.FreeMiB,
+            DescribeLimit(config),
             estimate.BudgetMiB,
             inFlightBudgetMiB,
             gpuIndex,
@@ -539,6 +541,12 @@ public sealed class GpuResourceGuard
             gpuIndex,
             memory?.FailureReason ?? "no result");
     }
+
+    // Without it, the free memory in the log would not match what nvidia-smi shows.
+    private static string DescribeLimit(PluginConfiguration config)
+        => config.GpuMemoryLimitMiB > 0
+            ? string.Format(CultureInfo.InvariantCulture, " within the {0} MiB limit", config.GpuMemoryLimitMiB)
+            : string.Empty;
 
     private static string Fallback(string? configured, string defaultText)
         => string.IsNullOrWhiteSpace(configured) ? defaultText : configured;

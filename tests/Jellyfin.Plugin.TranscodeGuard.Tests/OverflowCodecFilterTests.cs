@@ -70,6 +70,17 @@ public sealed class OverflowCodecFilterTests : IDisposable
         Assert.Contains(_guardLogger.Entries, entry => entry.Message.Contains("preferring hevc over av1", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task AGpuThatReachedItsVramLimitCountsAsFull()
+    {
+        _config.GpuMemoryLimitMiB = 15000;
+        var memory = new FakeGpuMemoryProvider(GpuMemoryQueryResult.FromFreeMiB(6175, 14300));
+
+        var request = await RunAsync(Guard(memory), "?VideoCodec=av1,hevc");
+
+        Assert.Equal("hevc,av1", request.Query["VideoCodec"]);
+    }
+
     [Theory]
     [InlineData(1408, "av1,hevc", Master)]
     [InlineData(100, "av1,hevc", "/videos/1/main.m3u8")]

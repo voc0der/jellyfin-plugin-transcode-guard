@@ -344,9 +344,16 @@ small budget and can use a gap that a "keep 2GB free" rule would waste, while a
 | Setting | Does | Default |
 | --- | --- | --- |
 | GPU index | Fallback device. An explicit GPU chosen by FFmpeg wins over this | 0 |
+| VRAM limit (MB) | Treats the GPU as if it had only this much memory, so transcodes are refused sooner. Blank uses all of it | blank |
 | GPU check timeout (ms) | How long to wait for `nvidia-smi` before giving up and allowing | 1000 |
 | nvidia-smi path | Leave blank to resolve from `PATH` | blank |
 | Refusal Title / Refusal Message | The popup — keep server detail out of it. Also the text of the [browser install warning](#browser-install-warning) when a browser is refused | "Transcoding unavailable" |
+
+**Keeping some VRAM back.** Set a VRAM limit to stop before the GPU is full. With
+15000 on a 20 GB GPU, a transcode only starts if it fits in what's left of those
+15 GB, counting everything that uses the GPU, not only Jellyfin. The rest stays
+free for other programs. It applies to this server's GPU, not to overflow GPUs,
+and never stops a transcode that's already running.
 
 **Scope.** NVIDIA video transcodes only. Direct play, direct stream, remux,
 audio-only, and CPU transcodes are never refused. QSV, VAAPI, and VideoToolbox

@@ -498,6 +498,12 @@
                             </div>
 
                             <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="txtGpuMemoryLimit">VRAM limit (MB):</label>
+                                <input type="number" id="txtGpuMemoryLimit" name="txtGpuMemoryLimit" min="1024" class="emby-input" placeholder="Automatic" />
+                                <div class="fieldDescription">Optional. Leave empty to use all the memory the GPU has. With a limit, a transcode is refused, or sent to an overflow GPU, when it would bring the memory in use above this. For example, enter 15000 to stop at 15 GB on a 20 GB GPU. Everything on the GPU counts, not only Jellyfin.</div>
+                            </div>
+
+                            <div class="inputContainer">
                                 <label class="inputLabel inputLabelUnfocused" for="txtGpuCheckTimeoutMs">GPU check timeout (ms):</label>
                                 <input type="number" id="txtGpuCheckTimeoutMs" name="txtGpuCheckTimeoutMs" min="100" max="10000" class="emby-input" />
                                 <div class="fieldDescription">How long to wait for nvidia-smi before giving up and allowing playback.</div>
@@ -1961,6 +1967,7 @@
                     document.getElementById('txtMotdExcludedClientPatterns').value = ClientPatternEditor.formatPatterns(config.MotdExcludedClientPatterns);
                     document.getElementById('chkEnableGpuResourceGuard').checked = config.EnableGpuResourceGuard === true;
                     document.getElementById('txtGpuIndex').value = GpuGuardSection.numberOrDefault(config.GpuIndex, 0);
+                    document.getElementById('txtGpuMemoryLimit').value = config.GpuMemoryLimitMiB > 0 ? config.GpuMemoryLimitMiB : '';
                     document.getElementById('txtGpuCheckTimeoutMs').value = GpuGuardSection.numberOrDefault(config.GpuCheckTimeoutMilliseconds, 1000);
                     document.getElementById('txtNvidiaSmiPath').value = config.NvidiaSmiPath || '';
                     document.getElementById('txtGpuGuardDeniedHeader').value = config.GpuGuardDeniedHeader || '';
@@ -2061,6 +2068,7 @@
                     config.MotdExcludedClientPatterns = ClientPatternEditor.splitPatterns(document.getElementById('txtMotdExcludedClientPatterns').value);
                     config.EnableGpuResourceGuard = document.getElementById('chkEnableGpuResourceGuard').checked;
                     config.GpuIndex = GpuGuardSection.readNumber('txtGpuIndex', 0);
+                    config.GpuMemoryLimitMiB = GpuGuardSection.readNumber('txtGpuMemoryLimit', 0);
                     config.GpuCheckTimeoutMilliseconds = GpuGuardSection.readNumber('txtGpuCheckTimeoutMs', 1000);
                     config.NvidiaSmiPath = document.getElementById('txtNvidiaSmiPath').value.trim();
                     config.GpuGuardDeniedHeader = document.getElementById('txtGpuGuardDeniedHeader').value;

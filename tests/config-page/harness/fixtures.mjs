@@ -98,6 +98,7 @@ export function configA(users) {
         PrerollExcludedClientPatterns: ['Roku'],
         EnableGpuResourceGuard: true,
         GpuIndex: 1,
+        GpuMemoryLimitMiB: 15000,
         GpuCheckTimeoutMilliseconds: 1500,
         NvidiaSmiPath: '/usr/bin/nvidia-smi',
         GpuGuardDeniedHeader: 'Harness A GPU title',
@@ -191,6 +192,7 @@ export function configB(users) {
         PrerollExcludedClientPatterns: ['Kodi', 'Swiftfin'],
         EnableGpuResourceGuard: false,
         GpuIndex: 2,
+        GpuMemoryLimitMiB: 8192,
         GpuCheckTimeoutMilliseconds: 2500,
         NvidiaSmiPath: '/opt/nvidia/bin/nvidia-smi',
         GpuGuardDeniedHeader: 'Harness B GPU title',
@@ -284,6 +286,7 @@ export const FIELDS = [
     { tab: 'simultaneous', id: 'chkEnableConcurrentTranscodeLimit', prop: 'EnableConcurrentTranscodeLimit', kind: 'toggle', options: 'concurrentTranscodeLimitOptions' },
 
     { tab: 'gpu', id: 'txtGpuIndex', prop: 'GpuIndex', kind: 'number' },
+    { tab: 'gpu', id: 'txtGpuMemoryLimit', prop: 'GpuMemoryLimitMiB', kind: 'number' },
     { tab: 'gpu', id: 'txtGpuCheckTimeoutMs', prop: 'GpuCheckTimeoutMilliseconds', kind: 'number' },
     { tab: 'gpu', id: 'txtNvidiaSmiPath', prop: 'NvidiaSmiPath', kind: 'text' },
     { tab: 'gpu', id: 'txtGpuGuardDeniedHeader', prop: 'GpuGuardDeniedHeader', kind: 'text' },

@@ -102,6 +102,7 @@ public class PluginConfigurationCompatibilityTests
 
         Assert.True(config.EnableGpuResourceGuard);
         Assert.Equal(1, config.GpuIndex);
+        Assert.Equal(0, config.GpuMemoryLimitMiB);
         Assert.Equal(1750, config.GpuCheckTimeoutMilliseconds);
         Assert.Equal("Busy", config.GpuGuardDeniedHeader);
         Assert.False(config.UseStickyPlaybackMessages);

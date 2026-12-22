@@ -177,7 +177,7 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
         var executable = string.IsNullOrWhiteSpace(configuredPath) ? DefaultExecutable : configuredPath.Trim();
         var command = await ExternalCommand.RunAsync(
             executable,
-            ["--query-gpu=index,memory.free", "--format=csv,noheader,nounits"],
+            ["--query-gpu=index,memory.free,memory.used", "--format=csv,noheader,nounits"],
             timeoutMilliseconds,
             _logger,
             cancellationToken).ConfigureAwait(false);
@@ -187,12 +187,12 @@ public sealed class NvidiaSmiGpuMemoryProvider : IGpuMemoryProvider, IGpuProcess
             return GpuMemoryQueryResult.Failed(command.FailureReason!);
         }
 
-        if (!NvidiaSmiOutputParser.TryGetFreeMiB(command.StandardOutput, gpuIndex, out var freeMiB))
+        if (!NvidiaSmiOutputParser.TryGetMemory(command.StandardOutput, gpuIndex, out var freeMiB, out var usedMiB))
         {
             return GpuMemoryQueryResult.Failed($"{executable} did not report a usable value for GPU {gpuIndex}");
         }
 
-        return GpuMemoryQueryResult.FromFreeMiB(freeMiB);
+        return GpuMemoryQueryResult.FromFreeMiB(freeMiB, usedMiB);
     }
 
     private async Task<GpuProcessMemoryQueryResult> RunProcessQueryAsync(

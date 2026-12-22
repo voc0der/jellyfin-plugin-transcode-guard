@@ -116,6 +116,24 @@ public class NvidiaSmiGpuMemoryProviderTests
     }
 
     [UnixFact]
+    public async Task GetFreeMemoryAsync_AlsoAsksForTheMemoryInUse()
+    {
+        var script = Script("[ \"$1\" = --query-gpu=index,memory.free,memory.used ] && echo '0, 6175, 14300'");
+        try
+        {
+            using var provider = Create(script);
+
+            var result = await provider.GetFreeMemoryAsync(0, 5000, CancellationToken.None);
+
+            Assert.Equal((true, 6175, 14300), (result.Success, result.FreeMiB, result.UsedMiB));
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+    }
+
+    [UnixFact]
     public async Task GetFreeMemoryAsync_DoesNotCacheACancelledRequestAsAGpuFailure()
     {
         // A cancelled streaming request says nothing about the GPU. If its result were cached,

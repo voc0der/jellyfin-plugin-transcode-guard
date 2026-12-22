@@ -239,6 +239,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public int GpuIndex { get; set; } = 0;
 
     /// <summary>
+    /// Gets or sets how much of the GPU's memory may be in use, in MiB, for a transcode to start.
+    /// Everything on the GPU counts. 0 means all the memory it has.
+    /// </summary>
+    public int GpuMemoryLimitMiB { get; set; } = 0;
+
+    /// <summary>
     /// Gets or sets how long the nvidia-smi query may run before it is abandoned.
     /// </summary>
     public int GpuCheckTimeoutMilliseconds { get; set; } = 1000;

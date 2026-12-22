@@ -156,6 +156,7 @@ public class GpuAdmissionPolicyTests
 
         Assert.False(config.EnableGpuResourceGuard);
         Assert.Equal(0, config.GpuIndex);
+        Assert.Equal(0, config.GpuMemoryLimitMiB);
         Assert.Equal(1000, config.GpuCheckTimeoutMilliseconds);
     }
 
