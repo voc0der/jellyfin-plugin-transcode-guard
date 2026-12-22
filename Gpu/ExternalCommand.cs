@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using static Jellyfin.Plugin.TranscodeGuard.Diagnostics.BestEffortLogging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Gpu;
 
@@ -156,18 +157,6 @@ internal static class ExternalCommand
         catch (Win32Exception ex)
         {
             BestEffort(() => logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
-        }
-    }
-
-    private static void BestEffort(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Diagnostic logging cannot make an otherwise handled process failure escape.
         }
     }
 
