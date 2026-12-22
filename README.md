@@ -69,7 +69,7 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
   <img src="docs/images/transcode-guard-transcode-limit.png" alt="Transcode Guard transcode limit settings in the Jellyfin dashboard" width="880" />
 </p>
 <p align="center">
-  <em>The transcode limit and the message a blocked user sees</em>
+  <em>The transcode limit, the message a blocked user sees, and each user's current count</em>
 </p>
 
 <p align="center">
@@ -84,6 +84,13 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
 </p>
 <p align="center">
   <em>GPU resource guard settings</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/transcode-guard-gpu-overflow.png" alt="Transcode Guard overflow GPU settings with one GPU in another server in the Jellyfin dashboard" width="880" />
+</p>
+<p align="center">
+  <em>Overflow GPUs in another server</em>
 </p>
 
 <p align="center">
