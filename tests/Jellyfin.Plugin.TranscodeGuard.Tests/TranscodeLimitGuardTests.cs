@@ -1,8 +1,10 @@
+using Jellyfin.Plugin.TranscodeGuard.Api;
 using Jellyfin.Plugin.TranscodeGuard.Browser;
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 using Jellyfin.Plugin.TranscodeGuard.Limits;
 using Jellyfin.Plugin.TranscodeGuard.Messaging;
 using Jellyfin.Plugin.TranscodeGuard.Prerolls;
+using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
@@ -10,6 +12,7 @@ using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Session;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -66,6 +69,68 @@ public class TranscodeLimitGuardTests
         var guard = new TranscodeLimitGuard(store.Store, new RecordingClientMessageService(), NullLogger<TranscodeLimitGuard>.Instance, () => null);
 
         Assert.True((await guard.AssessAsync(Request(), CancellationToken.None)).IsAdmitted);
+    }
+
+    // The list an admin sees has to be the count the limit acts on, or a reset looks pointless.
+    [Fact]
+    public async Task TheCountsListedAreTheOnesThatCount()
+    {
+        var bobId = Guid.NewGuid();
+        var excludedId = Guid.NewGuid();
+        var config = EnabledConfig(threshold: 10);
+        config.LoginNagTimeWindow = "Week";
+        config.ExcludedClientPatterns = ["Kodi"];
+        config.ExcludedUserIds = [excludedId.ToString("N")];
+        using var harness = new LimitHarness(config);
+        await harness.RecordBadTranscodesAsync(AliceId, 1);
+        await harness.RecordBadTranscodesAsync(AliceId, 1, DateTime.UtcNow.AddDays(-8));
+        await harness.RecordBadTranscodesAsync(AliceId, 1, client: "Kodi");
+        await harness.RecordBadTranscodesAsync(bobId, 2);
+        await harness.RecordBadTranscodesAsync(excludedId, 3);
+        var controller = new TranscodeCountsController(harness.Guard);
+
+        var counts = await controller.GetCounts();
+
+        Assert.Equal("week", counts.TimeWindow);
+        Assert.Equal([(bobId.ToString(), "tester", 2), (AliceId.ToString(), "tester", 1)], counts.Users.Select(user => (user.UserId, user.UserName, user.Count)));
+
+        config.LoginNagTimeWindow = "Month";
+        Assert.Equal(("month", 2), ((await controller.GetCounts()).TimeWindow, (await controller.GetCounts()).Users.Single(user => user.UserId == AliceId.ToString()).Count));
+    }
+
+    [Fact]
+    public async Task AResetLetsTheUserPlayAgainAtOnce_AndNobodyElse()
+    {
+        var bobId = Guid.NewGuid();
+        using var harness = new LimitHarness(EnabledConfig(threshold: 2));
+        await harness.RecordBadTranscodesAsync(AliceId, 2);
+        await harness.RecordBadTranscodesAsync(bobId, 2);
+        Assert.False((await harness.AssessAsync(Request())).IsAdmitted);
+
+        var counts = await new TranscodeCountsController(harness.Guard).ResetCounts([AliceId, Guid.NewGuid()]);
+
+        Assert.Equal(bobId.ToString(), Assert.Single(counts.Users).UserId);
+        Assert.True((await harness.AssessAsync(Request())).IsAdmitted);
+    }
+
+    [Fact]
+    public async Task WithoutAConfigurationTheCountsUseTheDefaults()
+    {
+        using var store = new TestEventStore();
+        await store.SeedBadTranscodesAsync(AliceId, 1);
+        var guard = new TranscodeLimitGuard(store.Store, new RecordingClientMessageService(), NullLogger<TranscodeLimitGuard>.Instance, () => null);
+
+        Assert.Equal(1, Assert.Single((await guard.GetCountsAsync()).Users).Count);
+    }
+
+    // Who watched what, and letting people past the limit, are the admin's business only.
+    [Fact]
+    public void OnlyAnAdminGetsAtTheCounts()
+    {
+        var policy = Assert.Single(typeof(TranscodeCountsController).GetCustomAttributes(typeof(AuthorizeAttribute), false).Cast<AuthorizeAttribute>()).Policy;
+
+        Assert.Equal(Policies.RequiresElevation, policy);
+        Assert.DoesNotContain(typeof(TranscodeCountsController).GetMethods(), method => method.IsDefined(typeof(AllowAnonymousAttribute), false));
     }
 
     private sealed class SessionLookupFails : IClientMessageService

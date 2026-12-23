@@ -9,6 +9,7 @@ using Jellyfin.Plugin.TranscodeGuard.Browser;
 using Jellyfin.Plugin.TranscodeGuard.Configuration;
 using Jellyfin.Plugin.TranscodeGuard.Data;
 using Jellyfin.Plugin.TranscodeGuard.Messaging;
+using Jellyfin.Plugin.TranscodeGuard.Models;
 using Jellyfin.Plugin.TranscodeGuard.Prerolls;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Session;
@@ -257,6 +258,41 @@ public sealed class TranscodeLimitGuard
             request.ItemId,
             request.DeviceId,
             request.PlaySessionId));
+    }
+
+    /// <summary>
+    /// Lists what each user has toward the limit, leaving out those it never applies to.
+    /// </summary>
+    /// <returns>The counts.</returns>
+    internal async Task<TranscodeCounts> GetCountsAsync()
+    {
+        var config = _configurationAccessor() ?? new PluginConfiguration();
+        var (days, timeWindowLabel) = TranscodeGuardRules.ResolveLoginNagWindow(config.LoginNagTimeWindow);
+        var users = await _eventStore.CountBadTranscodesAsync(
+            days,
+            storedEvent => TranscodeGuardRules.IsStoredEventAllowed(storedEvent, config)
+                && !(Guid.TryParse(storedEvent.UserId, out var userId) && TranscodeGuardRules.IsUserExcluded(userId, config.ExcludedUserIds))).ConfigureAwait(false);
+
+        return new TranscodeCounts(timeWindowLabel, users);
+    }
+
+    /// <summary>
+    /// Starts some users again from zero, for the limit and for the login nag, which share the count.
+    /// </summary>
+    /// <param name="userIds">The users to reset.</param>
+    /// <returns>The counts that are left.</returns>
+    internal async Task<TranscodeCounts> ResetCountsAsync(IReadOnlyCollection<Guid> userIds)
+    {
+        await _eventStore.RemoveBadTranscodesAsync(userIds.Select(userId => userId.ToString()).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(false);
+
+        // Or a user who tries again straight away would still be refused on the old count.
+        lock (_countCacheLock)
+        {
+            _countCache.Clear();
+        }
+
+        _logger.LogInformation("Reset the transcode count of {UserCount} user(s)", userIds.Count);
+        return await GetCountsAsync().ConfigureAwait(false);
     }
 
     private bool IsStartedPlayback(TranscodeLimitRequest request, SessionInfo? session)

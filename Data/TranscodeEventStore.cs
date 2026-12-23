@@ -116,6 +116,55 @@ public class TranscodeEventStore
         }
     }
 
+    /// <summary>
+    /// Counts every user's bad transcodes at once, the way <see cref="GetUserNagStatusAsync"/> counts one user's.
+    /// </summary>
+    /// <param name="days">How far back to count.</param>
+    /// <param name="eventFilter">Which stored events count.</param>
+    /// <returns>The users with at least one, the highest count first.</returns>
+    public async System.Threading.Tasks.Task<List<UserTranscodeCount>> CountBadTranscodesAsync(int days, Func<TranscodeEvent, bool> eventFilter)
+    {
+        await _lock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddDays(-days);
+
+            return (await LoadEventsAsync().ConfigureAwait(false))
+                .Where(e => e.Kind == NagEventKind.BadTranscode && e.Timestamp >= cutoff && eventFilter(e))
+                .GroupBy(e => e.UserId)
+                .Select(user => new UserTranscodeCount(user.Key, user.MaxBy(e => e.Timestamp)!.UserName, user.Count()))
+                .OrderByDescending(user => user.Count)
+                .ThenBy(user => user.UserName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Forgets the bad transcodes of some users, whether or not they count right now.
+    /// </summary>
+    /// <param name="userIds">The users, as their events name them.</param>
+    /// <returns>A task that ends once they are gone from disk.</returns>
+    public async System.Threading.Tasks.Task RemoveBadTranscodesAsync(IReadOnlySet<string> userIds)
+    {
+        await _lock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var events = await LoadEventsAsync().ConfigureAwait(false);
+            if (events.RemoveAll(e => e.Kind == NagEventKind.BadTranscode && userIds.Contains(e.UserId)) > 0)
+            {
+                await SaveEventsAsync(events).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     private void ApplyInMemoryRules(List<TranscodeEvent> events, TranscodeEvent incoming)
     {
         // If a user gets an improvement credit, keep only one (the latest).

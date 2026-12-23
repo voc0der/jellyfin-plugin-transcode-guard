@@ -413,6 +413,20 @@
                                 </label>
                                 <div class="fieldDescription checkboxFieldDescription">Sends each refusal notice three times, 3 seconds apart, with a 4-second timeout to improve visibility on clients that dismiss Jellyfin messages quickly.</div>
                             </div>
+
+                            <h3>Current Counts</h3>
+                            <div class="fieldDescription" style="margin-bottom: 12px;">
+                                What each user has toward the limit. Tick users and reset them to start them again from zero.
+                                That happens right away, without Save, and also resets the login nag, which uses the same count.
+                            </div>
+                            <div id="transcodeCountList" role="group" aria-label="Current counts"></div>
+                            <div id="transcodeCountStatus" class="fieldDescription" role="status" style="margin-bottom: 12px;"></div>
+                            <button is="emby-button" type="button" id="btnResetTranscodeCounts" class="raised" disabled>
+                                <span>Reset selected</span>
+                            </button>
+                            <button is="emby-button" type="button" id="btnRefreshTranscodeCounts" class="raised">
+                                <span>Refresh</span>
+                            </button>
                         </div>
                     </div>
 
@@ -1202,6 +1216,7 @@
                     });
 
                     LiveSessionMonitor.setActive(name === 'sessions');
+                    TranscodeCountSection.update();
                 },
 
                 // Brings the tab holding `element` on screen, so a field Save objects to can be seen.
@@ -1433,6 +1448,90 @@
                 readNumber: function(elementId, fallback) {
                     var parsed = parseInt(document.getElementById(elementId).value, 10);
                     return isNaN(parsed) || parsed < 1 ? fallback : parsed;
+                }
+            };
+
+            // Shows what each user has toward the transcode limit, and resets the ones that are ticked.
+            // The server is only asked while the limit is on and its tab is open.
+            var TranscodeCountSection = {
+                initialized: false,
+
+                init: function() {
+                    if (this.initialized) {
+                        return;
+                    }
+
+                    var section = this;
+                    document.getElementById('chkEnableTranscodeLimit').addEventListener('change', function() {
+                        section.update();
+                    });
+                    document.getElementById('btnRefreshTranscodeCounts').addEventListener('click', function() {
+                        section.update();
+                    });
+                    document.getElementById('btnResetTranscodeCounts').addEventListener('click', function() {
+                        section.reset();
+                    });
+                    document.getElementById('transcodeCountList').addEventListener('change', function() {
+                        section.updateButton();
+                    });
+                    this.initialized = true;
+                },
+
+                selectedUserIds: function() {
+                    return Array.prototype.map.call(document.querySelectorAll('#transcodeCountList input:checked'), function(input) {
+                        return input.getAttribute('data-count-user-id');
+                    });
+                },
+
+                updateButton: function() {
+                    document.getElementById('btnResetTranscodeCounts').disabled = this.selectedUserIds().length === 0;
+                },
+
+                update: function() {
+                    if (SettingsTabs.current() === 'limit' && document.getElementById('chkEnableTranscodeLimit').checked) {
+                        this.show({ type: 'GET', url: ApiClient.getUrl('TranscodeGuard/TranscodeCounts'), dataType: 'json' }, 'Failed to load the counts.');
+                    }
+                },
+
+                reset: function() {
+                    document.getElementById('btnResetTranscodeCounts').disabled = true;
+                    this.show({
+                        type: 'POST',
+                        url: ApiClient.getUrl('TranscodeGuard/TranscodeCounts/Reset'),
+                        data: JSON.stringify(this.selectedUserIds()),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }, 'Failed to reset the counts.');
+                },
+
+                // Both requests answer with the counts as they are now.
+                show: function(request, failure) {
+                    var section = this;
+                    return ApiClient.ajax(request).then(function(counts) {
+                        section.render(counts);
+                    }).catch(function(error) {
+                        console.error(failure, error);
+                        document.getElementById('transcodeCountStatus').textContent = failure;
+                        section.updateButton();
+                    });
+                },
+
+                render: function(counts) {
+                    var users = counts.Users || [];
+                    var limit = TranscodeLimitSection.readNumber('txtTranscodeLimitThreshold', 10);
+                    document.getElementById('transcodeCountList').innerHTML = users.map(function(user) {
+                        return '<div style="display: flex; align-items: center; gap: 12px;">'
+                            + '<label class="emby-checkbox-label" style="flex: 1 1 auto;">'
+                            + '<input type="checkbox" is="emby-checkbox" data-count-user-id="' + escapeHtml(user.UserId) + '" />'
+                            + '<span>' + escapeHtml(user.UserName) + '</span>'
+                            + '</label>'
+                            + '<span style="flex: none;">' + user.Count + ' of ' + limit + (user.Count >= limit ? ' (limit reached)' : '') + '</span>'
+                            + '</div>';
+                    }).join('');
+                    document.getElementById('transcodeCountStatus').textContent = users.length
+                        ? 'Counted over the last ' + counts.TimeWindow + '. Users with none are not listed.'
+                        : 'Nobody has any in the last ' + counts.TimeWindow + '.';
+                    this.updateButton();
                 }
             };
 
@@ -1914,6 +2013,7 @@
                 LiveSessionMonitor.init();
                 UserExclusionManager.init();
                 MotdUserExclusionManager.init();
+                TranscodeCountSection.init();
                 ConcurrentTranscodeLimitSection.init();
                 OverflowGpuSection.init();
                 PausedTranscodeUserExclusionManager.init();
