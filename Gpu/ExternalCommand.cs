@@ -45,23 +45,6 @@ internal static class ExternalCommand
 
         using var process = new Process { StartInfo = startInfo };
 
-        try
-        {
-            if (!process.Start())
-            {
-                return ExternalCommandResult.Failed($"{executable} could not be started");
-            }
-        }
-        catch (Win32Exception ex)
-        {
-            // Covers "not found" and "permission denied" for the executable itself.
-            return ExternalCommandResult.Failed($"{executable} is not available ({ex.Message})");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
-        {
-            return ExternalCommandResult.Failed($"{executable} could not be started ({ex.Message})");
-        }
-
         // Both pipes must be drained or the child can block on a full buffer. They are started
         // before the wait and observed in the finally, so a timeout kill cannot leave a faulted
         // task behind unobserved.
@@ -70,6 +53,7 @@ internal static class ExternalCommand
 
         try
         {
+            process.Start();
             stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutSource.Token);
             stderrTask = process.StandardError.ReadToEndAsync(timeoutSource.Token);
 
@@ -98,9 +82,14 @@ internal static class ExternalCommand
             // optional process-calibration caller simply reports it.
             return ExternalCommandResult.Failed($"{executable} did not respond within {timeoutMilliseconds} ms");
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        catch (Win32Exception ex)
         {
-            return ExternalCommandResult.Failed($"{executable} could not be read ({ex.Message})");
+            // Covers "not found" and "permission denied" for the executable itself.
+            return ExternalCommandResult.Failed($"{executable} is not available ({ex.Message})");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or IOException)
+        {
+            return ExternalCommandResult.Failed($"{executable} could not be started or read ({ex.Message})");
         }
         finally
         {
@@ -138,13 +127,10 @@ internal static class ExternalCommand
                 process.Kill(entireProcessTree: true);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or Win32Exception or AggregateException)
         {
-            // Already gone.
-        }
-        catch (Exception ex) when (ex is NotSupportedException or Win32Exception)
-        {
-            BestEffort(() => logger.LogDebug(ex, "Unable to terminate {Executable}", executable));
+            // Usually there is nothing to end: it never started, or has just exited by itself.
+            BestEffort(() => logger.LogDebug(ex, "{Executable} was not terminated", executable));
         }
     }
 

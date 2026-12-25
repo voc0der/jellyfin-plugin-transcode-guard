@@ -25,6 +25,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static Plugin? Instance { get; private set; }
 
+    /// <summary>
+    /// Reads the settings as they are now, or null while the plugin is not loaded.
+    /// </summary>
+    internal static PluginConfiguration? CurrentConfiguration() => Instance?.Configuration;
+
     internal static Guid PluginId { get; } = Guid.Parse("2ce6b237-2610-4dfd-a34b-3f4c2ac64a88");
 
     public IEnumerable<PluginPageInfo> GetPages()

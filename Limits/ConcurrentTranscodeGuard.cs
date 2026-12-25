@@ -60,7 +60,7 @@ public sealed class ConcurrentTranscodeGuard
     public ConcurrentTranscodeGuard(
         IClientMessageService clientMessageService,
         ILogger<ConcurrentTranscodeGuard> logger)
-        : this(clientMessageService, logger, () => Plugin.Instance?.Configuration)
+        : this(clientMessageService, logger, Plugin.CurrentConfiguration)
     {
     }
 

@@ -168,14 +168,16 @@ public sealed class PausedTranscodeReaper : IHostedService, IDisposable
         }
     }
 
+    // No default: an action without a name here is a mistake, and throwing gets it logged.
+#pragma warning disable CS8524
     private Task ApplyAsync(PausedTranscodeVerdict verdict, PluginConfiguration config)
         => verdict.Action switch
         {
             PausedTranscodeAction.Warn => SendWarningAsync(verdict, config),
             PausedTranscodeAction.Stop => SendStopAsync(verdict, config),
-            PausedTranscodeAction.Kill => KillAsync(verdict),
-            _ => Task.CompletedTask
+            PausedTranscodeAction.Kill => KillAsync(verdict)
         };
+#pragma warning restore CS8524
 
     private async Task SendWarningAsync(PausedTranscodeVerdict verdict, PluginConfiguration config)
     {
