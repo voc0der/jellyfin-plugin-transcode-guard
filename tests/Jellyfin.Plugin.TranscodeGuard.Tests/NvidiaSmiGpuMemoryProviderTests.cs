@@ -97,6 +97,33 @@ public class NvidiaSmiGpuMemoryProviderTests
         Assert.False(otherGpu.Success);
     }
 
+    // The second caller is queued before the first lookup is let go, so it can only have learned
+    // of the failure once its turn came.
+    [UnixFact]
+    public async Task GetFreeMemoryAsync_ACallerQueuedBehindAFailureReusesIt()
+    {
+        var script = Script("echo called >> \"$0.calls\"\nwhile [ ! -e \"$0.go\" ]; do sleep 0.05; done\nexit 1");
+        try
+        {
+            using var provider = Create(script, TimeSpan.FromMinutes(5));
+
+            var first = provider.GetFreeMemoryAsync(0, 30000, CancellationToken.None);
+            var queued = provider.GetFreeMemoryAsync(0, 30000, CancellationToken.None);
+            Assert.False(queued.IsCompleted);
+            await File.WriteAllTextAsync(script + ".go", string.Empty, TestContext.Current.CancellationToken);
+
+            Assert.False((await first).Success);
+            Assert.Equal((await first).FailureReason, (await queued).FailureReason);
+            Assert.Single(await File.ReadAllLinesAsync(script + ".calls", TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            File.Delete(script);
+            File.Delete(script + ".calls");
+            File.Delete(script + ".go");
+        }
+    }
+
     [UnixFact]
     public async Task GetFreeMemoryAsync_NeverServesASuccessfulReadingTwice()
     {

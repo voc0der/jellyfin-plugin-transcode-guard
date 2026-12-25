@@ -73,7 +73,7 @@ public sealed class GpuResourceGuard
         ILogger<GpuResourceGuard> logger,
         GpuOverflow? overflow = null,
         OverflowReadyNotice? readyNotice = null)
-        : this(gpuMemoryProvider, clientMessageService, logger, () => Plugin.Instance?.Configuration, overflow, readyNotice)
+        : this(gpuMemoryProvider, clientMessageService, logger, Plugin.CurrentConfiguration, overflow, readyNotice)
     {
     }
 

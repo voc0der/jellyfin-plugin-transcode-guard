@@ -47,7 +47,7 @@ public sealed class OverflowReadyNotice
             overflow,
             clientMessageService,
             logger,
-            () => Plugin.Instance?.Configuration,
+            Plugin.CurrentConfiguration,
             Task.Delay,
             () => DateTimeOffset.UtcNow,
             applicationLifetime.ApplicationStopping)

@@ -599,11 +599,6 @@ public class PlaybackMonitor : IHostedService
     /// </summary>
     private async Task<bool> MaybeSendMotdAsync(SessionInfo session, Configuration.PluginConfiguration config)
     {
-        if (session.Id == null || session.UserId == Guid.Empty)
-        {
-            return false;
-        }
-
         if (!config.EnableMotd || string.IsNullOrWhiteSpace(config.MotdMessage))
         {
             return false;

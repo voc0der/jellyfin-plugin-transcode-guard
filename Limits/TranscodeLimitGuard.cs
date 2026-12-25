@@ -77,7 +77,7 @@ public sealed class TranscodeLimitGuard
         IClientMessageService clientMessageService,
         ILogger<TranscodeLimitGuard> logger,
         PrerollVideos videos)
-        : this(eventStore, clientMessageService, logger, () => Plugin.Instance?.Configuration, videos)
+        : this(eventStore, clientMessageService, logger, Plugin.CurrentConfiguration, videos)
     {
     }
 
