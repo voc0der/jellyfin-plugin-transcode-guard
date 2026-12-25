@@ -1100,6 +1100,25 @@ public class GpuResourceGuardTests
         replacement.Reservation!.Dispose();
     }
 
+    // An output path can be reused, so a hold is released by its own number and not by its path.
+    [Fact]
+    public async Task CompleteReservation_OnlyReleasesTheHoldItNames()
+    {
+        const string Key = "0|path|/transcodes/one.m3u8";
+        var guard = CreateGuard(EnabledConfig(), new SequencedGpuMemoryProvider(2000, 2000, 2000), new RecordingClientMessageService());
+        var firstRequest = HardwareTranscodeRequest("device-1", "play-1");
+        firstRequest.OutputPath = "/transcodes/one.m3u8";
+        var secondRequest = HardwareTranscodeRequest("device-2", "play-2");
+        secondRequest.OutputPath = "/transcodes/two.m3u8";
+        Assert.True((await guard.TryReserveAsync(firstRequest, CancellationToken.None)).IsAdmitted);
+
+        guard.CompleteReservation(Key, 2, launched: false);
+        Assert.False((await guard.TryReserveAsync(secondRequest, CancellationToken.None)).IsAdmitted);
+
+        guard.CompleteReservation(Key, 1, launched: false);
+        Assert.True((await guard.TryReserveAsync(secondRequest, CancellationToken.None)).IsAdmitted);
+    }
+
     [Fact]
     public async Task TryReserveAsync_DuplicateStartForOneOutputPathUsesOneBudget()
     {

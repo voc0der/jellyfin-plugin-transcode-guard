@@ -9,6 +9,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Session;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.TranscodeGuard.Tests;
@@ -94,6 +95,19 @@ public sealed class PlaybackMonitorTests : IAsyncLifetime
         await _sessions.RaiseAsync(nameof(ISessionManager.PlaybackStart), started);
         Assert.Empty(_messages.Deliveries);
         Assert.Empty(await UserEventsAsync());
+    }
+
+    // The guards are hooked in before there is a logger, so starting is when a failure is reported.
+    [Fact]
+    public async Task Start_WarnsWhenTheGuardsCouldNotBeInstalled()
+    {
+        new PluginServiceRegistrator().RegisterServices(new ServiceCollection(), null!);
+
+        await _monitor.StopAsync(TestContext.Current.CancellationToken);
+        await _monitor.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(_logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("no ITranscodeManager registration was found", StringComparison.Ordinal));
     }
 
     [Fact]

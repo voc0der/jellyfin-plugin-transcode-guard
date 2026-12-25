@@ -831,6 +831,48 @@ public class ClientMessageServiceTests
         Assert.False(await service.SendMessageAsync(session, new MessageCommand { Header = "header", Text = "text", TimeoutMs = 9000 }, false, "test", "no controllers", false, NullLogger.Instance, CancellationToken.None));
     }
 
+    // Stopping cancels the deliveries one after another. A message can get its session's turn
+    // in between, before its own cancellation arrives.
+    [Fact]
+    public async Task Dispose_AMessageWhoseTurnComesMeanwhile_IsNotSent()
+    {
+        var session = ActiveSession();
+        var otherSession = ActiveSession();
+        var finishFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sent = new List<string>();
+        Task<bool>? waiting = null;
+        var service = new ClientMessageService(
+            () => new[] { session, otherSession },
+            async (_, command, cancellationToken) =>
+            {
+                sent.Add(command.Text);
+                if (command.Text == "other")
+                {
+                    cancellationToken.Register(() =>
+                    {
+                        finishFirst.SetResult();
+                        SpinWait.SpinUntil(() => waiting!.IsCompleted, TimeSpan.FromSeconds(5));
+                    });
+                }
+
+                // Neither send notices being cancelled, so the first keeps its session's turn.
+                await finishFirst.Task;
+            },
+            (_, _) => Task.CompletedTask);
+        Task<bool> Send(SessionInfo to, string text)
+            => service.SendMessageAsync(to, new MessageCommand { Header = "header", Text = text, TimeoutMs = 9000 }, false, "test", text, false, NullLogger.Instance, CancellationToken.None);
+
+        var first = Send(session, "first");
+        var other = Send(otherSession, "other");
+        waiting = Send(session, "waiting");
+        service.Dispose();
+
+        Assert.False(await waiting);
+        Assert.True(await first);
+        Assert.True(await other);
+        Assert.Equal(["first", "other"], sent);
+    }
+
     // The first message is the send itself, and nothing follows the third.
     [Theory]
     [InlineData(1)]
