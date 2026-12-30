@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-transcode-guard/main/icon.png",
     "versions": [
       {
+        "version": "1.0.1.66",
+        "changelog": "## What's Changed\n\n- feat(browser): choose the browser warning's style and position (#126) (1f47f8e)\n- chore(license): change from MIT to GPL-3.0 [skip ci] (73c386d)\n- ci(security): list who can call each route (#125) (10d1a54)\n- test(coverage): cover the last timing-dependent lines, and hold 100% (#124) (e7eaaf1)\n- docs(screenshots): refresh every settings shot, and add the overflow GPUs (e9bb88e)\n- feat(limits): show each user's transcode count, and reset it (5c94b52)\n- test(coverage): cover the overflow, message and playback edges, and hold 99.5% (#122) (539895c)\n- chore(release): update the plugin catalogue for 1.0.1.65 (a5e1913)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.65...1.0.1.66\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-transcode-guard/releases/download/1.0.1.66/Transcode_Guard_1.0.1.66.zip",
+        "checksum": "293b0fb33bdb5c71bdb88741c94f3502",
+        "timestamp": "2026-12-30T19:18:56Z"
+      },
+      {
         "version": "1.0.1.65",
         "changelog": "## What's Changed\n\n- feat(gpu): add a VRAM limit to the GPU resource guard (203ef77)\n- chore(release): update the plugin catalogue for 1.0.1.64 (571ce7e)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-transcode-guard/compare/1.0.1.64...1.0.1.65\n",
         "targetAbi": "12.0.0.0",
