@@ -211,6 +211,30 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
     }
 
     [Fact]
+    public void ScriptAndSettingsPage_KnowEveryStyleAndPosition()
+    {
+        var script = BrowserScriptRegistrar.LoadScript();
+        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.TranscodeGuard.Configuration.configPage.html")!;
+        using var reader = new StreamReader(stream);
+        var page = reader.ReadToEnd();
+
+        Assert.Equal(BrowserNagRules.Styles, ScriptKeys("STYLES"));
+        Assert.Equal(BrowserNagRules.Positions, ScriptKeys("POSITIONS"));
+        Assert.Contains("DEFAULT_STYLE = '" + BrowserNagRules.DefaultStyle + "'", script, StringComparison.Ordinal);
+        Assert.Contains("DEFAULT_POSITION = '" + BrowserNagRules.DefaultPosition + "'", script, StringComparison.Ordinal);
+        Assert.Equal(BrowserNagRules.Styles, PageOptions("selectBrowserNagStyle"));
+        Assert.Equal(BrowserNagRules.Positions, PageOptions("selectBrowserNagPosition"));
+
+        IEnumerable<string> ScriptKeys(string table) => Regex
+            .Matches(Regex.Match(script, @"var " + table + @" = \{(.*?)\n    \};", RegexOptions.Singleline).Value, @"^ +(\w+): [{']", RegexOptions.Multiline)
+            .Select(match => match.Groups[1].Value);
+
+        IEnumerable<string> PageOptions(string id) => Regex
+            .Matches(Regex.Match(page, "<select[^>]* id=\"" + id + "\".*?</select>", RegexOptions.Singleline).Value, "<option value=\"(\\w+)\"")
+            .Select(match => match.Groups[1].Value);
+    }
+
+    [Fact]
     public void EmbeddedScript_StaysInEs5Syntax()
     {
         // JavaScript Injector serves every plugin's script as one file, so syntax an older TV

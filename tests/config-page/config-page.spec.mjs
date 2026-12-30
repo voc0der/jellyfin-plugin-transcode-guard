@@ -401,6 +401,21 @@ test.describe('buttons', () => {
         }
     });
 
+    test('changing the browser warning style suggests its wording, but keeps the admin\'s own', async ({ page }) => {
+        const own = 'Written by the admin.';
+        const a = await seed({ ...configA(harness().users), BrowserNagStyle: 'Standard', BrowserNagTitle: 'Transcoding detected', BrowserNagMessage: own });
+        await openSettings(page, a);
+        await showTab(page, 'browser');
+
+        await field(page, 'selectBrowserNagStyle').selectOption('Friendly');
+        await expect(field(page, 'txtBrowserNagTitle')).toHaveValue('There\'s a better way to watch this');
+        await expect(field(page, 'txtBrowserNagMessage')).toHaveValue(own);
+
+        await field(page, 'selectBrowserNagStyle').selectOption('Standard');
+        await expect(field(page, 'txtBrowserNagTitle')).toHaveValue('Transcoding detected');
+        await expect(field(page, 'txtBrowserNagMessage')).toHaveValue(own);
+    });
+
     test('trigger reason buttons and per-reason message overrides', async ({ page }) => {
         const a = await seed(configA(harness().users));
         await openSettings(page, a);

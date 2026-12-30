@@ -31,6 +31,8 @@ The whole suite takes about a minute.
 - **Every button does what it says**: the tabs (mouse and keyboard), each feature's on/off switch,
   the trigger reason buttons and per-reason overrides, the three user exclusion dialogs, the
   per-user maximums, and the live session monitor, which only polls while its tab is open.
+- **The browser install warning** (`browser-warning.spec.mjs`): each position puts it where it says,
+  Subtle and Friendly leave the page usable, and Aggressive stays until its countdown ends.
 - **Leaving the page and coming back** leaves every handler working exactly once.
 - **Nothing on the page throws or logs an error** while any of that happens.
 

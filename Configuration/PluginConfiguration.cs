@@ -146,6 +146,18 @@ public class PluginConfiguration : BasePluginConfiguration
     public string BrowserNagMessage { get; set; } = "Your browser is causing this stream to be transcoded. For improved playback, install the recommended client.";
 
     /// <summary>
+    /// Gets or sets how insistent the warning is: Subtle, Friendly, Standard or Aggressive.
+    /// Anything else counts as Standard.
+    /// </summary>
+    public string BrowserNagStyle { get; set; } = "Standard";
+
+    /// <summary>
+    /// Gets or sets where on the screen the warning is placed: Center, or an edge or corner such as
+    /// CenterLeft or BottomRight. Anything else counts as Center.
+    /// </summary>
+    public string BrowserNagPosition { get; set; } = "Center";
+
+    /// <summary>
     /// Gets or sets how long the modal stays up before closing itself, clamped to 5-180 seconds.
     /// </summary>
     public int BrowserNagAutoCloseSeconds { get; set; } = 60;
