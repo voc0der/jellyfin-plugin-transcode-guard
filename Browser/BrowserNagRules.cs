@@ -37,14 +37,35 @@ internal static class BrowserNagRules
     internal const string AutoCloseSecondsArgument = "TranscodeGuardAutoCloseSeconds";
     internal const string DismissLabelArgument = "TranscodeGuardDismissLabel";
     internal const string ReasonLabelArgument = "TranscodeGuardReasonLabel";
+    internal const string StyleArgument = "TranscodeGuardStyle";
+    internal const string PositionArgument = "TranscodeGuardPosition";
 
     // Playback has already failed by the time a refusal is shown, so there is nothing to
     // continue, and a bare "Reason:" under the refusal would read as the cause of the refusal.
     internal const string RefusalDismissLabel = "Close";
     internal const string RefusalReasonLabel = "Your browser can't play this directly";
 
+    internal const string DefaultStyle = "Standard";
+    internal const string DefaultPosition = "Center";
+
     private const string DefaultTitle = "Transcoding detected";
     private const string DefaultMessage = "Your browser is causing this stream to be transcoded. For improved playback, install the recommended client.";
+
+    // Both lists must match the script and the settings page.
+    internal static readonly string[] Styles = { "Subtle", "Friendly", DefaultStyle, "Aggressive" };
+
+    internal static readonly string[] Positions =
+    {
+        "TopLeft",
+        "TopCenter",
+        "TopRight",
+        "CenterLeft",
+        DefaultPosition,
+        "CenterRight",
+        "BottomLeft",
+        "BottomCenter",
+        "BottomRight"
+    };
 
     private static readonly Regex WordBoundary = new("(?<=[a-z])(?=[A-Z])", RegexOptions.Compiled);
 
@@ -98,6 +119,12 @@ internal static class BrowserNagRules
 
     internal static int ClampAutoCloseSeconds(int seconds)
         => Math.Clamp(seconds, MinAutoCloseSeconds, MaxAutoCloseSeconds);
+
+    internal static string NormalizeStyle(string? style)
+        => Normalize(style, Styles, DefaultStyle);
+
+    internal static string NormalizePosition(string? position)
+        => Normalize(position, Positions, DefaultPosition);
 
     /// <summary>
     /// Describes the configured reasons behind a transcode in plain words, for example
@@ -161,7 +188,7 @@ internal static class BrowserNagRules
     /// around the refusal's own title and text so the dialog says what the popup it replaces
     /// would have said.
     /// </summary>
-    /// <param name="config">Plugin configuration; supplies the install link and the countdown.</param>
+    /// <param name="config">Plugin configuration; supplies the install link, the look and the countdown.</param>
     /// <param name="transcodeReasons">Jellyfin's reasons for the transcode.</param>
     /// <param name="nagId">Identifies this nag, so sticky resends of it are shown once.</param>
     /// <param name="title">The dialog title.</param>
@@ -195,6 +222,8 @@ internal static class BrowserNagRules
             [NagIdArgument] = nagId.ToString("N", CultureInfo.InvariantCulture),
             [TitleArgument] = title,
             [MessageArgument] = message,
+            [StyleArgument] = NormalizeStyle(config.BrowserNagStyle),
+            [PositionArgument] = NormalizePosition(config.BrowserNagPosition),
             [AutoCloseSecondsArgument] = ClampAutoCloseSeconds(config.BrowserNagAutoCloseSeconds).ToString(CultureInfo.InvariantCulture)
         };
 
@@ -212,6 +241,9 @@ internal static class BrowserNagRules
 
         return arguments;
     }
+
+    private static string Normalize(string? value, string[] allowed, string fallback)
+        => Array.Find(allowed, name => string.Equals(name, value?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? fallback;
 
     private static string Fallback(string? value, string fallback)
         => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();

@@ -294,6 +294,33 @@
                                 <div class="fieldDescription">Where the Install Client button goes. Must be a full http:// or https:// link. Leave empty to show the warning without a button.</div>
                             </div>
 
+                            <div class="selectContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="selectBrowserNagStyle">Style:</label>
+                                <select is="emby-select" id="selectBrowserNagStyle" name="selectBrowserNagStyle" class="emby-select-withcolor emby-select">
+                                    <option value="Subtle">Subtle - a small, quiet card</option>
+                                    <option value="Friendly">Friendly - a softer, rounded card</option>
+                                    <option value="Standard">Standard - a dialog over a dimmed page</option>
+                                    <option value="Aggressive">Aggressive - a large red dialog</option>
+                                </select>
+                                <div class="fieldDescription">Subtle and Friendly leave the page and the player usable. Standard and Aggressive block them until the warning closes, and Aggressive can't be closed for the first 5 seconds. Changing the style also changes the Title and Message below, unless you have written your own.</div>
+                            </div>
+
+                            <div class="selectContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="selectBrowserNagPosition">Position:</label>
+                                <select is="emby-select" id="selectBrowserNagPosition" name="selectBrowserNagPosition" class="emby-select-withcolor emby-select">
+                                    <option value="TopLeft">Top left</option>
+                                    <option value="TopCenter">Top center</option>
+                                    <option value="TopRight">Top right</option>
+                                    <option value="CenterLeft">Center left</option>
+                                    <option value="Center">Center</option>
+                                    <option value="CenterRight">Center right</option>
+                                    <option value="BottomLeft">Bottom left</option>
+                                    <option value="BottomCenter">Bottom center</option>
+                                    <option value="BottomRight">Bottom right</option>
+                                </select>
+                                <div class="fieldDescription">Where on the screen the warning appears.</div>
+                            </div>
+
                             <div class="inputContainer">
                                 <label class="inputLabel inputLabelUnfocused" for="txtBrowserNagTitle">Title:</label>
                                 <input type="text" id="txtBrowserNagTitle" name="txtBrowserNagTitle" class="emby-input" />
@@ -308,7 +335,7 @@
                             <div class="inputContainer">
                                 <label class="inputLabel inputLabelUnfocused" for="txtBrowserNagAutoCloseSeconds">Close automatically after (seconds):</label>
                                 <input type="number" id="txtBrowserNagAutoCloseSeconds" name="txtBrowserNagAutoCloseSeconds" min="5" max="180" class="emby-input" />
-                                <div class="fieldDescription">5-180 seconds. The countdown pauses while the pointer is over the warning, and the viewer can close it sooner with Continue (Close on a refusal or block) or Esc.</div>
+                                <div class="fieldDescription">5-180 seconds. The countdown pauses while the pointer is over the warning, and the viewer can close it sooner with Continue (Close on a refusal or block), or Esc in Standard and Aggressive.</div>
                             </div>
                         </div>
                     </div>
@@ -1623,11 +1650,60 @@
                 }
             };
 
-            // Checks the browser install warning's link and clamps its auto-close time.
+            // Checks the browser install warning's link, clamps its auto-close time, and offers wording
+            // that suits each style.
             var BrowserInstallNagSection = {
+                initialized: false,
                 minAutoCloseSeconds: 5,
                 maxAutoCloseSeconds: 180,
                 defaultAutoCloseSeconds: 60,
+
+                // Standard's are the configuration's defaults.
+                wording: {
+                    Subtle: {
+                        title: 'Playing a converted version',
+                        message: 'Your browser can\'t play this video directly. The recommended client can.'
+                    },
+                    Friendly: {
+                        title: 'There\'s a better way to watch this',
+                        message: 'Your browser can\'t play this video as it is, so the server is converting it for you. The recommended client plays it directly, usually in better quality.'
+                    },
+                    Standard: {
+                        title: 'Transcoding detected',
+                        message: 'Your browser is causing this stream to be transcoded. For improved playback, install the recommended client.'
+                    },
+                    Aggressive: {
+                        title: 'Stop watching in your browser',
+                        message: 'Your browser can\'t play this video, so the server has to convert it while you watch. That takes resources away from everyone else. Install the recommended client and use it instead.'
+                    }
+                },
+
+                init: function() {
+                    if (this.initialized) {
+                        return;
+                    }
+
+                    var section = this;
+                    document.getElementById('selectBrowserNagStyle').addEventListener('change', function() {
+                        section.suggest('txtBrowserNagTitle', 'title', this.value);
+                        section.suggest('txtBrowserNagMessage', 'message', this.value);
+                    });
+                    this.initialized = true;
+                },
+
+                // Only replaces an empty field or another style's wording, never the admin's own.
+                suggest: function(elementId, part, style) {
+                    var field = document.getElementById(elementId);
+                    var current = field.value.trim();
+                    var wording = this.wording;
+                    var isSuggestion = Object.keys(wording).some(function(name) {
+                        return wording[name][part] === current;
+                    });
+
+                    if (!current || isSuggestion) {
+                        field.value = wording[style][part];
+                    }
+                },
 
                 // Empty is allowed (no button); anything else must be a full http(s) link, the same
                 // rule the server applies before it hands the link to a browser.
@@ -2016,6 +2092,7 @@
                 TranscodeCountSection.init();
                 ConcurrentTranscodeLimitSection.init();
                 OverflowGpuSection.init();
+                BrowserInstallNagSection.init();
                 PausedTranscodeUserExclusionManager.init();
                 PrerollUserExclusionManager.init();
                 ApiClient.getPluginConfiguration(TranscodeGuardConfig.pluginId).then(function (config) {
@@ -2056,6 +2133,8 @@
                     document.getElementById('txtPrerollExcludedClientPatterns').value = ClientPatternEditor.formatPatterns(config.PrerollExcludedClientPatterns);
                     document.getElementById('chkEnableBrowserInstallNag').checked = config.EnableBrowserInstallNag === true;
                     document.getElementById('txtBrowserInstallUrl').value = config.BrowserInstallUrl || '';
+                    document.getElementById('selectBrowserNagStyle').value = config.BrowserNagStyle || 'Standard';
+                    document.getElementById('selectBrowserNagPosition').value = config.BrowserNagPosition || 'Center';
                     document.getElementById('txtBrowserNagTitle').value = config.BrowserNagTitle || '';
                     document.getElementById('txtBrowserNagMessage').value = config.BrowserNagMessage || '';
                     document.getElementById('txtBrowserNagAutoCloseSeconds').value = config.BrowserNagAutoCloseSeconds || BrowserInstallNagSection.defaultAutoCloseSeconds;
@@ -2157,6 +2236,8 @@
                     config.PrerollExcludedClientPatterns = ClientPatternEditor.splitPatterns(document.getElementById('txtPrerollExcludedClientPatterns').value);
                     config.EnableBrowserInstallNag = document.getElementById('chkEnableBrowserInstallNag').checked;
                     config.BrowserInstallUrl = browserInstallUrl;
+                    config.BrowserNagStyle = document.getElementById('selectBrowserNagStyle').value;
+                    config.BrowserNagPosition = document.getElementById('selectBrowserNagPosition').value;
                     config.BrowserNagTitle = document.getElementById('txtBrowserNagTitle').value;
                     config.BrowserNagMessage = document.getElementById('txtBrowserNagMessage').value;
                     config.BrowserNagAutoCloseSeconds = BrowserInstallNagSection.readAutoCloseSeconds();

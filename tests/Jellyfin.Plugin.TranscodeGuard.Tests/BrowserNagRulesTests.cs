@@ -127,6 +127,49 @@ public class BrowserNagRulesTests
         Assert.Equal(expected, BrowserNagRules.ClampAutoCloseSeconds(configured));
     }
 
+    [Theory]
+    [InlineData("Subtle", "Subtle")]
+    [InlineData("Friendly", "Friendly")]
+    [InlineData("Standard", "Standard")]
+    [InlineData("Aggressive", "Aggressive")]
+    [InlineData(" aggressive ", "Aggressive")]
+    [InlineData("Rude", "Standard")]
+    [InlineData("", "Standard")]
+    [InlineData(null, "Standard")]
+    public void NormalizeStyle_FallsBackToTheStandardDialog(string? configured, string expected)
+    {
+        Assert.Equal(expected, BrowserNagRules.NormalizeStyle(configured));
+    }
+
+    [Theory]
+    [InlineData("BottomLeft", "BottomLeft")]
+    [InlineData("centerleft", "CenterLeft")]
+    [InlineData("Center", "Center")]
+    [InlineData("Middle", "Center")]
+    [InlineData("", "Center")]
+    [InlineData(null, "Center")]
+    public void NormalizePosition_FallsBackToTheCenter(string? configured, string expected)
+    {
+        Assert.Equal(expected, BrowserNagRules.NormalizePosition(configured));
+    }
+
+    [Fact]
+    public void BuildArguments_CarriesTheStyleAndPositionForNagsAndRefusals()
+    {
+        var config = Enabled();
+        config.BrowserNagStyle = "Friendly";
+        config.BrowserNagPosition = "BottomLeft";
+
+        var nag = BrowserNagRules.BuildArguments(config, 0, Guid.NewGuid());
+        var refusal = BrowserNagRules.BuildRefusalArguments(config, 0, Guid.NewGuid(), "Busy", "Later.");
+
+        Assert.All(new[] { nag, refusal }, arguments =>
+        {
+            Assert.Equal("Friendly", arguments[BrowserNagRules.StyleArgument]);
+            Assert.Equal("BottomLeft", arguments[BrowserNagRules.PositionArgument]);
+        });
+    }
+
     [Fact]
     public void DescribeReasons_ListsOnlyTheConfiguredReasonsInPlainWords()
     {

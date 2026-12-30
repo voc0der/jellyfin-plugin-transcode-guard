@@ -128,7 +128,7 @@ new pre-roll that everyone sees again.
 In a browser, Jellyfin Web shows the playback nag as a small toast. It drops the
 title and disappears after about 3.6 seconds, whatever Message Timeout says.
 This setting replaces that toast, for browser sessions only, with a proper
-warning: a centred dialog with your title, message, the trigger reason, and an
+warning: by default a centred dialog with your title, message, the trigger reason, and an
 **Install Client** button linking wherever you point it. A browser refused by
 the [GPU resource guard](#gpu-resource-guard) or blocked by the
 [transcode limit](#transcode-limit) or the
@@ -159,12 +159,24 @@ those features' own settings, exclusions and filters.
 | Enable enhanced warning for Jellyfin Web browsers | Turns it on | Off |
 | Install URL | Where the button goes. Must be a full `http://` or `https://` link; anything else leaves the button out | Empty (no button) |
 | Title / Message | The dialog's text. The trigger reason is added underneath. GPU refusals and transcode limit blocks use their own title and message instead | "Transcoding detected" |
+| Style | How insistent the warning is; see below | Standard |
+| Position | Where on the screen it appears: the center, or any edge or corner | Center |
 | Close automatically after (seconds) | 5-180. The countdown pauses while the pointer is over the dialog | 60 |
 
-The viewer can close it early with **Continue** (**Close** on a refusal) or Esc,
-and the same playback never shows it twice. Jellyfin Web still shows its own
-toast briefly underneath. Browser tabs opened before you switched this on need a
-reload to pick up the script.
+| Style | Looks like | While it is up |
+| --- | --- | --- |
+| Subtle | A small, quiet card | The page and the player stay usable |
+| Friendly | A rounded green card | The page and the player stay usable |
+| Standard | A dialog | The page is dimmed and blocked |
+| Aggressive | A large red dialog with a pulsing edge | The page is darkened and blocked, and the warning can't be closed for the first 5 seconds |
+
+Style and position apply to refusals and blocks too. The settings page suggests a
+title and message to match each style, and leaves any you wrote yourself alone.
+
+The viewer can close it early with **Continue** (**Close** on a refusal), or Esc
+in Standard and Aggressive, and the same playback never shows it twice. Jellyfin
+Web still shows its own toast briefly underneath. Browser tabs opened before you
+switched this on, or before a plugin update, need a reload to pick up the script.
 
 ---
 

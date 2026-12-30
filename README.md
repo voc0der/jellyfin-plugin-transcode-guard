@@ -48,7 +48,7 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
   <img src="docs/images/transcode-guard-browser-install-warning.png" alt="Transcode Guard browser install warning settings in the Jellyfin dashboard" width="880" />
 </p>
 <p align="center">
-  <em>The browser install warning, its install link, and auto-close timeout</em>
+  <em>The browser install warning, its install link, style, position, and auto-close timeout</em>
 </p>
 
 <p align="center">
@@ -56,6 +56,13 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
 </p>
 <p align="center">
   <em>What a Jellyfin Web viewer sees when their browser forces a transcode</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/transcode-guard-browser-warning-styles.png" alt="The Subtle, Friendly, Standard and Aggressive styles of the browser install warning over a video in Jellyfin Web" width="880" />
+</p>
+<p align="center">
+  <em>Its four styles: Subtle, Friendly, Standard and Aggressive, each of which can go in the center or at any edge or corner</em>
 </p>
 
 <p align="center">

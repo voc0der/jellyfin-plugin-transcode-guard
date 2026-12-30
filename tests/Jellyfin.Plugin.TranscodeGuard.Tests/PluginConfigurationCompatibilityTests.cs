@@ -324,6 +324,8 @@ public class PluginConfigurationCompatibilityTests
         Assert.Equal(string.Empty, config.BrowserInstallUrl);
         Assert.Equal("Transcoding detected", config.BrowserNagTitle);
         Assert.Equal(60, config.BrowserNagAutoCloseSeconds);
+        Assert.Equal("Standard", config.BrowserNagStyle);
+        Assert.Equal("Center", config.BrowserNagPosition);
     }
 
     [Fact]
@@ -336,7 +338,9 @@ public class PluginConfigurationCompatibilityTests
             BrowserInstallUrl = "https://example.com/client",
             BrowserNagTitle = "Use the app",
             BrowserNagMessage = "Please install it.",
-            BrowserNagAutoCloseSeconds = 120
+            BrowserNagAutoCloseSeconds = 120,
+            BrowserNagStyle = "Friendly",
+            BrowserNagPosition = "BottomLeft"
         };
 
         using var writer = new StringWriter();
@@ -350,6 +354,8 @@ public class PluginConfigurationCompatibilityTests
         Assert.Equal("Use the app", roundTripped.BrowserNagTitle);
         Assert.Equal("Please install it.", roundTripped.BrowserNagMessage);
         Assert.Equal(120, roundTripped.BrowserNagAutoCloseSeconds);
+        Assert.Equal("Friendly", roundTripped.BrowserNagStyle);
+        Assert.Equal("BottomLeft", roundTripped.BrowserNagPosition);
     }
 
     [Fact]
