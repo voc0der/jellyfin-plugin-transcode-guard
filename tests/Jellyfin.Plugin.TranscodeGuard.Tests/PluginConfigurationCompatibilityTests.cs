@@ -326,6 +326,7 @@ public class PluginConfigurationCompatibilityTests
         Assert.Equal(60, config.BrowserNagAutoCloseSeconds);
         Assert.Equal("Standard", config.BrowserNagStyle);
         Assert.Equal("Center", config.BrowserNagPosition);
+        Assert.False(config.EnableMpvShimAutoSelect);
     }
 
     [Fact]
@@ -340,7 +341,8 @@ public class PluginConfigurationCompatibilityTests
             BrowserNagMessage = "Please install it.",
             BrowserNagAutoCloseSeconds = 120,
             BrowserNagStyle = "Friendly",
-            BrowserNagPosition = "BottomLeft"
+            BrowserNagPosition = "BottomLeft",
+            EnableMpvShimAutoSelect = true
         };
 
         using var writer = new StringWriter();
@@ -356,6 +358,7 @@ public class PluginConfigurationCompatibilityTests
         Assert.Equal(120, roundTripped.BrowserNagAutoCloseSeconds);
         Assert.Equal("Friendly", roundTripped.BrowserNagStyle);
         Assert.Equal("BottomLeft", roundTripped.BrowserNagPosition);
+        Assert.True(roundTripped.EnableMpvShimAutoSelect);
     }
 
     [Fact]

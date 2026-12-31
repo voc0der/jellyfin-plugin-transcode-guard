@@ -26,4 +26,5 @@ jobs:
       coverage-minimum: 100
       page-scripts: |
         Browser/TranscodeGuardBrowser.js
+        Browser/TranscodeGuardMpvShim.js
         Configuration/configPage.html

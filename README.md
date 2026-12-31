@@ -48,7 +48,7 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
   <img src="docs/images/transcode-guard-browser-install-warning.png" alt="Transcode Guard browser install warning settings in the Jellyfin dashboard" width="880" />
 </p>
 <p align="center">
-  <em>The browser install warning, its install link, style, position, and auto-close timeout</em>
+  <em>The browser install warning, its install link, style, position, and auto-close timeout, and the MPV Shim auto-select</em>
 </p>
 
 <p align="center">
@@ -126,6 +126,7 @@ A Jellyfin plugin that intelligently nags users when they're transcoding due to 
 - Sends a playback nag when Jellyfin reports selected `TranscodeReasons`.
 - Ignores bitrate-only transcodes by default, so users lowering quality for bandwidth do not get warned. The bitrate reasons can be selected if you want those nagged too.
 - Can turn the playback nag, GPU refusals and both transcode limits' blocks into a full warning with an install link for Jellyfin Web browser sessions (needs the JavaScript Injector plugin); every other client keeps the normal message.
+- Can select a viewer's own MPV Shim as the cast device when they open Jellyfin Web on the same computer (needs the JavaScript Injector plugin).
 - Can play pre-rolls from a server folder before videos on cinema-mode clients (the Android TV app only asks before movies): one at a time or all in order, at random or in file order, at a set chance, a limited number of times per session, and optionally only once per user, with their own user exclusions and client filters.
 - Can exclude Live TV channel streams from playback nags and login nag history.
 - Can send a login nag when a user keeps hitting bad transcodes over the last week or month.

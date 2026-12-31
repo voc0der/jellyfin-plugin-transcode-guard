@@ -163,6 +163,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public int BrowserNagAutoCloseSeconds { get; set; } = 60;
 
     /// <summary>
+    /// Gets or sets a value indicating whether Jellyfin Web selects the viewer's own MPV Shim as the
+    /// cast device when both have the same address. Needs the JavaScript Injector plugin, and does
+    /// not depend on the install warning. Off by default so upgrading changes nothing.
+    /// </summary>
+    public bool EnableMpvShimAutoSelect { get; set; } = false;
+
+    /// <summary>
     /// Gets or sets a value indicating whether videos from <see cref="PrerollFolder"/> are offered
     /// as intros before playback. Off by default so upgrading the plugin changes nothing.
     /// </summary>

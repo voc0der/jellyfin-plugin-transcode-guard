@@ -28,6 +28,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Configuration\configPage.html" />
     <EmbeddedResource Include="Browser\TranscodeGuardBrowser.js" />
+    <EmbeddedResource Include="Browser\TranscodeGuardMpvShim.js" />
   </ItemGroup>
 
 </Project>
