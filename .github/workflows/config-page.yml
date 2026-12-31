@@ -1,12 +1,13 @@
 name: Settings page
 
 # Drives the settings page in a real Jellyfin, with this commit's build of the plugin installed,
-# and checks that every tab, button and Save still works, and that the browser install warning
-# looks and behaves as its settings say. A page whose Save does nothing builds,
-# loads and passes every unit test, so nothing else here would notice.
+# and checks that every tab, button and Save still works, that the browser install warning looks
+# and behaves as its settings say, and that the MPV Shim auto-select picks the right shim. A page
+# whose Save does nothing builds, loads and passes every unit test, so nothing else here would
+# notice.
 #
 # Only for changes that can affect the page: its markup and script, the configuration class it
-# loads and saves, the browser warning's script, and the harness itself.
+# loads and saves, the browser scripts, and the harness itself.
 
 on:
   pull_request:

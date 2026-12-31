@@ -338,6 +338,15 @@
                                 <div class="fieldDescription">5-180 seconds. The countdown pauses while the pointer is over the warning, and the viewer can close it sooner with Continue (Close on a refusal or block), or Esc in Standard and Aggressive.</div>
                             </div>
                         </div>
+
+                        <h2>MPV Shim</h2>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input type="checkbox" is="emby-checkbox" id="chkEnableMpvShimAutoSelect" name="chkEnableMpvShimAutoSelect" />
+                                <span>Select the viewer's MPV Shim automatically</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Off by default, and works with or without the warning above. When someone opens Jellyfin Web in a desktop browser, their own MPV Shim is selected in the cast menu, so videos play there instead of in the browser. Only a shim with the same IP address as the browser is selected, and none if several match. Anyone who switches back to the browser stays there until they close the tab. Requires the <strong>JavaScript Injector</strong> plugin.</div>
+                        </div>
                     </div>
 
                     <div class="transcodeGuardPanel" role="tabpanel" id="transcodeGuardPanelLogin" data-tab="login" aria-labelledby="transcodeGuardTabLogin" hidden>
@@ -2138,6 +2147,7 @@
                     document.getElementById('txtBrowserNagTitle').value = config.BrowserNagTitle || '';
                     document.getElementById('txtBrowserNagMessage').value = config.BrowserNagMessage || '';
                     document.getElementById('txtBrowserNagAutoCloseSeconds').value = config.BrowserNagAutoCloseSeconds || BrowserInstallNagSection.defaultAutoCloseSeconds;
+                    document.getElementById('chkEnableMpvShimAutoSelect').checked = config.EnableMpvShimAutoSelect === true;
                     document.getElementById('chkEnableMotd').checked = config.EnableMotd === true;
                     document.getElementById('txtMotdHeader').value = config.MotdHeader || '';
                     document.getElementById('txtMotdMessage').value = config.MotdMessage || '';
@@ -2241,6 +2251,7 @@
                     config.BrowserNagTitle = document.getElementById('txtBrowserNagTitle').value;
                     config.BrowserNagMessage = document.getElementById('txtBrowserNagMessage').value;
                     config.BrowserNagAutoCloseSeconds = BrowserInstallNagSection.readAutoCloseSeconds();
+                    config.EnableMpvShimAutoSelect = document.getElementById('chkEnableMpvShimAutoSelect').checked;
                     config.EnableMotd =document.getElementById('chkEnableMotd').checked;
                     config.MotdHeader = document.getElementById('txtMotdHeader').value;
                     config.MotdMessage = document.getElementById('txtMotdMessage').value;

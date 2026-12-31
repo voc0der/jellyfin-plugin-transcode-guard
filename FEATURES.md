@@ -14,6 +14,7 @@ off across upgrades.
 | Users don't know their client is forcing a transcode | [Playback nag](#playback-nag) | **On** |
 | You want a pre-roll before what users watch | [Pre-rolls](#pre-rolls) | Off |
 | Browser users miss the nag or need a link to a better client | [Browser install warning](#browser-install-warning) | Off |
+| People have MPV Shim but forget to pick it in the cast menu | [MPV Shim auto-select](#mpv-shim-auto-select) | Off |
 | A few users transcode constantly and don't notice the nags | [Login nag](#login-nag) | **On** |
 | Nagging isn't working and you want it to actually stop | [Transcode limit](#transcode-limit) | Off |
 | One account is transcoding on several screens at once | [Simultaneous transcode limit](#simultaneous-transcode-limit) | Off |
@@ -177,6 +178,41 @@ The viewer can close it early with **Continue** (**Close** on a refusal), or Esc
 in Standard and Aggressive, and the same playback never shows it twice. Jellyfin
 Web still shows its own toast briefly underneath. Browser tabs opened before you
 switched this on, or before a plugin update, need a reload to pick up the script.
+
+---
+
+## MPV Shim auto-select
+
+[Jellyfin MPV Shim](https://github.com/jellyfin/jellyfin-mpv-shim) direct plays
+almost anything, but only once it has been picked in Jellyfin Web's cast menu.
+With this on, Jellyfin Web picks it by itself when someone signs in or loads the
+page, and videos then play in MPV instead of the browser. The setting is at the
+bottom of the **Browser Warning** tab, and works with or without the warning.
+
+**Needs the [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector)
+plugin**, like the warning. Without it, viewers pick their shim themselves.
+
+**Which shim is selected.** The viewer's own, signed in as the same user, and
+only if Jellyfin sees the same IP address for it and the browser. Opening
+Jellyfin somewhere else doesn't start a movie on the computer at home. If more
+than one shim matches, none is selected.
+
+**When it stays out of the way:**
+
+- The viewer switched back to the browser or to another device. That lasts until they close the tab.
+- The browser is already playing something, or a device is already selected.
+- The viewer ticked Jellyfin Web's own auto cast for another device that is available.
+- Jellyfin Web is in its mobile or TV layout, or runs inside an app such as Jellyfin Media Player.
+
+| Setting | Does | Default |
+| --- | --- | --- |
+| Select the viewer's MPV Shim automatically | Turns it on | Off |
+
+**Worth knowing.** Behind a reverse proxy, Jellyfin has to know the proxy
+(**Dashboard → Networking → Known proxies**), or every client seems to have the
+same address. A shim started after the page was opened is selected at the next
+reload. Switch the setting off before you *disable* Transcode Guard, because
+JavaScript Injector keeps serving the script until then; uninstalling removes it.
 
 ---
 

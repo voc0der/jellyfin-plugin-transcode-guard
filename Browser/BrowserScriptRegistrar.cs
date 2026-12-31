@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,26 +11,46 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.TranscodeGuard.Browser;
 
 /// <summary>
-/// Keeps the browser script registered with JavaScript Injector while the browser install warning
+/// Keeps each browser script registered with JavaScript Injector while the setting it belongs to
 /// is switched on.
 /// </summary>
 /// <remarks>
-/// Registration happens at startup and when the setting changes, never per playback. Shutdown
-/// leaves the registration in place so the injector's configuration is not rewritten on every
-/// restart. A registration left behind while the feature is off is harmless: the script only
-/// reacts to nags carrying the warning, and none are sent while it is off.
+/// Registration happens at startup and when a setting changes, never per playback. Shutdown
+/// leaves the registrations in place so the injector's configuration is not rewritten on every
+/// restart.
 /// </remarks>
 public sealed class BrowserScriptRegistrar : IHostedService
 {
     internal const string ScriptResourceName = "Jellyfin.Plugin.TranscodeGuard.Browser.TranscodeGuardBrowser.js";
+    internal const string ShimScriptResourceName = "Jellyfin.Plugin.TranscodeGuard.Browser.TranscodeGuardMpvShim.js";
     internal const string ScriptName = "Transcode Guard Browser Install Warning";
+    internal const string ShimScriptName = "Transcode Guard MPV Shim Auto-Select";
 
     private readonly JavaScriptInjectorBridge _bridge;
-    private readonly Func<string> _scriptLoader;
+    private readonly Func<string, string> _scriptLoader;
     private readonly ILogger<BrowserScriptRegistrar> _logger;
     private readonly object _lock = new();
+    private readonly HashSet<string> _registered = new(StringComparer.Ordinal);
+
+    private readonly BrowserScript _warning = new(
+        ScriptId,
+        ScriptName,
+        ScriptResourceName,
+        RequiresAuthentication: true,
+        "Browser install warning",
+        "Jellyfin Web sessions get the normal Transcode Guard message instead.");
+
+    // Public, so it is in place before Jellyfin Web starts. A script that requires authentication is
+    // only fetched after sign-in, when the playback manager it needs has already been handed out.
+    private readonly BrowserScript _shim = new(
+        ShimScriptId,
+        ShimScriptName,
+        ShimScriptResourceName,
+        RequiresAuthentication: false,
+        "MPV Shim auto-select",
+        "Viewers have to pick their MPV Shim in the cast menu themselves.");
+
     private Plugin? _plugin;
-    private bool _registered;
 
     public BrowserScriptRegistrar(ILogger<BrowserScriptRegistrar> logger)
         : this(new JavaScriptInjectorBridge(), LoadScript, logger)
@@ -38,7 +59,7 @@ public sealed class BrowserScriptRegistrar : IHostedService
 
     internal BrowserScriptRegistrar(
         JavaScriptInjectorBridge bridge,
-        Func<string> scriptLoader,
+        Func<string, string> scriptLoader,
         ILogger<BrowserScriptRegistrar> logger)
     {
         _bridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
@@ -47,10 +68,15 @@ public sealed class BrowserScriptRegistrar : IHostedService
     }
 
     /// <summary>
-    /// Gets the script's ID in JavaScript Injector. Stable across restarts, so registering again
-    /// replaces the stored script instead of adding a copy.
+    /// Gets the install warning script's ID in JavaScript Injector. Stable across restarts, so
+    /// registering again replaces the stored script instead of adding a copy.
     /// </summary>
     internal static string ScriptId { get; } = Plugin.PluginId.ToString("D") + "-browser-client";
+
+    /// <summary>
+    /// Gets the MPV Shim script's ID in JavaScript Injector, stable for the same reason.
+    /// </summary>
+    internal static string ShimScriptId { get; } = Plugin.PluginId.ToString("D") + "-mpv-shim";
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -76,8 +102,9 @@ public sealed class BrowserScriptRegistrar : IHostedService
     }
 
     /// <summary>
-    /// Registers the script when the warning is on and not yet registered, and removes it when the
-    /// warning is switched off. A failed registration is retried on the next configuration change.
+    /// Registers each script when its setting is on and it is not yet registered, and removes it
+    /// when the setting is switched off. A failed registration is retried on the next
+    /// configuration change.
     /// </summary>
     /// <param name="config">The current configuration.</param>
     internal void Apply(PluginConfiguration config)
@@ -86,19 +113,8 @@ public sealed class BrowserScriptRegistrar : IHostedService
 
         lock (_lock)
         {
-            if (!config.EnableBrowserInstallNag)
-            {
-                if (_registered)
-                {
-                    _bridge.Unregister(ScriptId);
-                    _registered = false;
-                    _logger.LogInformation("Browser install warning switched off; removed its script from JavaScript Injector");
-                }
-
-                return;
-            }
-
-            if (!string.IsNullOrWhiteSpace(config.BrowserInstallUrl)
+            if (config.EnableBrowserInstallNag
+                && !string.IsNullOrWhiteSpace(config.BrowserInstallUrl)
                 && BrowserNagRules.NormalizeInstallUrl(config.BrowserInstallUrl) == null)
             {
                 _logger.LogWarning(
@@ -106,40 +122,59 @@ public sealed class BrowserScriptRegistrar : IHostedService
                     config.BrowserInstallUrl);
             }
 
-            if (_registered)
-            {
-                return;
-            }
-
-            // Registering at every startup also replaces the stored script after a plugin upgrade.
-            var result = Register();
-            switch (result.Status)
-            {
-                case InjectorRegistrationStatus.Registered:
-                    _registered = true;
-                    _logger.LogInformation(
-                        "JavaScript Injector detected; registered the browser install warning script ({ScriptId})",
-                        ScriptId);
-                    break;
-                case InjectorRegistrationStatus.NotInstalled:
-                    _logger.LogWarning(
-                        "Browser install warning is enabled, but the Jellyfin JavaScript Injector plugin was not found. Jellyfin Web sessions get the normal Transcode Guard message instead.");
-                    break;
-                default:
-                    _logger.LogWarning(
-                        "Browser install warning is enabled, but registering its script with JavaScript Injector failed ({Reason}). Jellyfin Web sessions get the normal Transcode Guard message instead.",
-                        result.Detail);
-                    break;
-            }
+            Apply(_warning, config.EnableBrowserInstallNag);
+            Apply(_shim, config.EnableMpvShimAutoSelect);
         }
     }
 
-    private InjectorRegistrationResult Register()
+    private void Apply(BrowserScript script, bool enabled)
     {
-        string script;
+        if (enabled == _registered.Contains(script.Id))
+        {
+            return;
+        }
+
+        if (!enabled)
+        {
+            _bridge.Unregister(script.Id);
+            _registered.Remove(script.Id);
+            _logger.LogInformation("{Feature} switched off; removed its script from JavaScript Injector", script.Feature);
+            return;
+        }
+
+        // Registering at every startup also replaces the stored script after a plugin upgrade.
+        var result = Register(script);
+        switch (result.Status)
+        {
+            case InjectorRegistrationStatus.Registered:
+                _registered.Add(script.Id);
+                _logger.LogInformation(
+                    "JavaScript Injector detected; registered the script for {Feature} ({ScriptId})",
+                    script.Feature,
+                    script.Id);
+                break;
+            case InjectorRegistrationStatus.NotInstalled:
+                _logger.LogWarning(
+                    "{Feature} is enabled, but the Jellyfin JavaScript Injector plugin was not found. {Consequence}",
+                    script.Feature,
+                    script.WithoutIt);
+                break;
+            default:
+                _logger.LogWarning(
+                    "{Feature} is enabled, but registering its script with JavaScript Injector failed ({Reason}). {Consequence}",
+                    script.Feature,
+                    result.Detail,
+                    script.WithoutIt);
+                break;
+        }
+    }
+
+    private InjectorRegistrationResult Register(BrowserScript script)
+    {
+        string source;
         try
         {
-            script = _scriptLoader();
+            source = _scriptLoader(script.ResourceName);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -147,10 +182,10 @@ public sealed class BrowserScriptRegistrar : IHostedService
         }
 
         return _bridge.Register(new InjectorScript(
-            ScriptId,
-            ScriptName,
-            script,
-            RequiresAuthentication: true,
+            script.Id,
+            script.Name,
+            source,
+            script.RequiresAuthentication,
             Plugin.PluginId.ToString("D"),
             Plugin.Instance?.Name ?? "Transcode Guard",
             Plugin.Instance?.Version.ToString() ?? typeof(Plugin).Assembly.GetName().Version?.ToString() ?? string.Empty));
@@ -168,15 +203,23 @@ public sealed class BrowserScriptRegistrar : IHostedService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "Error updating the browser install warning script registration");
+            _logger.LogError(ex, "Error updating the browser script registrations");
         }
     }
 
-    internal static string LoadScript()
+    internal static string LoadScript(string resourceName)
     {
-        using var stream = typeof(BrowserScriptRegistrar).Assembly.GetManifestResourceStream(ScriptResourceName)
-            ?? throw new InvalidOperationException("Embedded resource " + ScriptResourceName + " is missing");
+        using var stream = typeof(BrowserScriptRegistrar).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException("Embedded resource " + resourceName + " is missing");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
+
+    private sealed record BrowserScript(
+        string Id,
+        string Name,
+        string ResourceName,
+        bool RequiresAuthentication,
+        string Feature,
+        string WithoutIt);
 }

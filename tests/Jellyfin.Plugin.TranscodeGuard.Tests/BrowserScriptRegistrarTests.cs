@@ -98,6 +98,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
     public void ScriptId_IsStableAndDerivedFromThePluginGuid()
     {
         Assert.Equal("2ce6b237-2610-4dfd-a34b-3f4c2ac64a88-browser-client", BrowserScriptRegistrar.ScriptId);
+        Assert.Equal("2ce6b237-2610-4dfd-a34b-3f4c2ac64a88-mpv-shim", BrowserScriptRegistrar.ShimScriptId);
     }
 
     [Fact]
@@ -126,7 +127,45 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
         using var payload = JsonDocument.Parse(injector.LastPayloadJson!);
         Assert.Equal(BrowserScriptRegistrar.ScriptId, payload.RootElement.GetProperty("id").GetString());
         Assert.True(payload.RootElement.GetProperty("requiresAuthentication").GetBoolean());
-        Assert.Equal("script body", payload.RootElement.GetProperty("script").GetString());
+        Assert.Equal("body of " + BrowserScriptRegistrar.ScriptResourceName, payload.RootElement.GetProperty("script").GetString());
+    }
+
+    // Jellyfin Web hands out its playback manager while it starts, before a script that needs a
+    // sign-in is fetched.
+    [Fact]
+    public void Apply_RegistersTheShimScriptOnItsOwnAndForEveryPage()
+    {
+        var injector = new CountingInjector();
+        var registrar = injector.CreateRegistrar(new ListLogger<BrowserScriptRegistrar>());
+        var config = new PluginConfiguration { EnableMpvShimAutoSelect = true };
+
+        registrar.Apply(config);
+        registrar.Apply(config);
+
+        Assert.Equal(1, injector.RegisterCalls);
+        using var payload = JsonDocument.Parse(injector.LastPayloadJson!);
+        Assert.Equal(BrowserScriptRegistrar.ShimScriptId, payload.RootElement.GetProperty("id").GetString());
+        Assert.False(payload.RootElement.GetProperty("requiresAuthentication").GetBoolean());
+        Assert.Equal("body of " + BrowserScriptRegistrar.ShimScriptResourceName, payload.RootElement.GetProperty("script").GetString());
+    }
+
+    [Fact]
+    public void Apply_SwitchesTheTwoScriptsIndependently()
+    {
+        var injector = new CountingInjector();
+        var registrar = injector.CreateRegistrar(new ListLogger<BrowserScriptRegistrar>());
+
+        registrar.Apply(new PluginConfiguration { EnableBrowserInstallNag = true, EnableMpvShimAutoSelect = true });
+        Assert.Equal(2, injector.RegisterCalls);
+
+        registrar.Apply(new PluginConfiguration { EnableBrowserInstallNag = true });
+        Assert.Equal(1, injector.UnregisterCalls);
+        Assert.Equal(BrowserScriptRegistrar.ShimScriptId, injector.LastUnregisteredId);
+
+        registrar.Apply(new PluginConfiguration { EnableMpvShimAutoSelect = true });
+        Assert.Equal(3, injector.RegisterCalls);
+        Assert.Equal(2, injector.UnregisterCalls);
+        Assert.Equal(BrowserScriptRegistrar.ScriptId, injector.LastUnregisteredId);
     }
 
     [Fact]
@@ -152,7 +191,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
             locateCalls++;
             return null;
         });
-        var registrar = new BrowserScriptRegistrar(bridge, () => "script body", logger);
+        var registrar = new BrowserScriptRegistrar(bridge, _ => "script body", logger);
         var config = new PluginConfiguration { EnableBrowserInstallNag = true };
 
         registrar.Apply(config);
@@ -182,7 +221,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
         var injector = new CountingInjector();
         var registrar = new BrowserScriptRegistrar(
             new JavaScriptInjectorBridge(() => typeof(CountingInjector.Interface)),
-            () => throw new IOException("gone"),
+            _ => throw new IOException("gone"),
             logger);
 
         registrar.Apply(new PluginConfiguration { EnableBrowserInstallNag = true });
@@ -195,7 +234,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
     [Fact]
     public void EmbeddedScript_ReadsEveryArgumentTheServerSends()
     {
-        var script = BrowserScriptRegistrar.LoadScript();
+        var script = BrowserScriptRegistrar.LoadScript(BrowserScriptRegistrar.ScriptResourceName);
 
         var argumentNames = typeof(BrowserNagRules)
             .GetFields(BindingFlags.NonPublic | BindingFlags.Static)
@@ -213,7 +252,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
     [Fact]
     public void ScriptAndSettingsPage_KnowEveryStyleAndPosition()
     {
-        var script = BrowserScriptRegistrar.LoadScript();
+        var script = BrowserScriptRegistrar.LoadScript(BrowserScriptRegistrar.ScriptResourceName);
         using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("Jellyfin.Plugin.TranscodeGuard.Configuration.configPage.html")!;
         using var reader = new StreamReader(stream);
         var page = reader.ReadToEnd();
@@ -234,12 +273,14 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
             .Select(match => match.Groups[1].Value);
     }
 
-    [Fact]
-    public void EmbeddedScript_StaysInEs5Syntax()
+    [Theory]
+    [InlineData(BrowserScriptRegistrar.ScriptResourceName)]
+    [InlineData(BrowserScriptRegistrar.ShimScriptResourceName)]
+    public void EmbeddedScripts_StayInEs5Syntax(string resourceName)
     {
         // JavaScript Injector serves every plugin's script as one file, so syntax an older TV
         // browser cannot parse would take the other plugins' scripts down with this one.
-        var script = BrowserScriptRegistrar.LoadScript();
+        var script = BrowserScriptRegistrar.LoadScript(resourceName);
 
         Assert.DoesNotContain("=>", script, StringComparison.Ordinal);
         Assert.DoesNotContain("`", script, StringComparison.Ordinal);
@@ -291,7 +332,7 @@ public sealed class BrowserScriptRegistrarTests : IDisposable
         }
 
         public BrowserScriptRegistrar CreateRegistrar(ILogger<BrowserScriptRegistrar> logger)
-            => new(new JavaScriptInjectorBridge(() => typeof(Interface)), () => "script body", logger);
+            => new(new JavaScriptInjectorBridge(() => typeof(Interface)), resource => "body of " + resource, logger);
 
         /// <summary>
         /// Static like the real PluginInterface. Only this test class uses it, and xUnit runs a

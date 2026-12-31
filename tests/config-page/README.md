@@ -35,6 +35,8 @@ The whole suite takes about a minute.
   Subtle and Friendly leave the page usable, and Aggressive stays until its countdown ends.
 - **Leaving the page and coming back** leaves every handler working exactly once.
 - **Nothing on the page throws or logs an error** while any of that happens.
+- **The browser scripts do their job in Jellyfin Web**: the install warning looks and behaves as its
+  settings say, and the MPV Shim auto-select picks the right shim and otherwise stays out of the way.
 
 ## Why a real Jellyfin
 

@@ -73,6 +73,7 @@ export function configA(users) {
         BrowserNagTitle: 'Harness A browser title',
         BrowserNagMessage: 'Harness A browser message.',
         BrowserNagAutoCloseSeconds: 45,
+        EnableMpvShimAutoSelect: true,
         AlertTranscodeReasons: ['ContainerNotSupported', 'VideoCodecNotSupported', 'AudioCodecNotSupported'],
         ReasonMessageOverrides: [
             { ReasonName: 'VideoCodecNotSupported', Message: 'Harness A override for the video codec.' }
@@ -170,6 +171,7 @@ export function configB(users) {
         BrowserNagTitle: 'Harness B browser title',
         BrowserNagMessage: 'Harness B browser message.',
         BrowserNagAutoCloseSeconds: 90,
+        EnableMpvShimAutoSelect: false,
         // Saved in the page's own reason order, not the order they were ticked in.
         AlertTranscodeReasons: ['SubtitleCodecNotSupported', 'VideoRangeTypeNotSupported', 'DirectPlayError', 'VideoBitrateNotSupported'],
         ReasonMessageOverrides: [
@@ -270,6 +272,7 @@ export const FIELDS = [
     { tab: 'browser', id: 'txtBrowserNagMessage', prop: 'BrowserNagMessage', kind: 'text' },
     { tab: 'browser', id: 'txtBrowserNagAutoCloseSeconds', prop: 'BrowserNagAutoCloseSeconds', kind: 'number' },
     { tab: 'browser', id: 'chkEnableBrowserInstallNag', prop: 'EnableBrowserInstallNag', kind: 'toggle', options: 'browserInstallNagOptions' },
+    { tab: 'browser', id: 'chkEnableMpvShimAutoSelect', prop: 'EnableMpvShimAutoSelect', kind: 'checkbox' },
 
     { tab: 'login', id: 'txtLoginNagThreshold', prop: 'LoginNagThreshold', kind: 'number' },
     { tab: 'login', id: 'selectLoginNagTimeWindow', prop: 'LoginNagTimeWindow', kind: 'select' },

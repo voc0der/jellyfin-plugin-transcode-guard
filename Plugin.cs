@@ -46,9 +46,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override void OnUninstalling()
     {
-        // Take the browser script out of JavaScript Injector with the plugin; the injector
-        // outlives it and would otherwise keep serving a script nothing drives any more.
-        new JavaScriptInjectorBridge().Unregister(BrowserScriptRegistrar.ScriptId);
+        // Take the browser scripts out of JavaScript Injector with the plugin; the injector
+        // outlives it and would otherwise keep serving them.
+        var injector = new JavaScriptInjectorBridge();
+        injector.Unregister(BrowserScriptRegistrar.ScriptId);
+        injector.Unregister(BrowserScriptRegistrar.ShimScriptId);
 
         base.OnUninstalling();
     }
